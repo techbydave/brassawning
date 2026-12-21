@@ -1,0 +1,75 @@
+name: Render video
+run-name: render ${{ inputs.job }}
+
+# Started by the dashboard (Studio > Reel). Renders a video from the AI-written spec with the built-in
+# Brass Awning engine, or with any GitHub repo you added under Engines, then uploads it with a one-time
+# upload link the dashboard made. No stored secrets are needed.
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: "Job id", required: true }
+      spec: { description: "Video spec (JSON)", required: true }
+      upload: { description: "One-time upload link for the video", required: true }
+      upload_cover: { description: "One-time upload link for the cover", required: false, default: "" }
+      engine_repo: { description: "builtin, or owner/repo", required: false, default: "builtin" }
+      engine_cmd: { description: "Command to run in that repo", required: false, default: "builtin" }
+      voice: { description: "Edge TTS voice", required: false, default: "en-CA-LiamNeural" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ inputs.job }}
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      JOB: ${{ inputs.job }}
+      SPEC: ${{ inputs.spec }}
+      UPLOAD: ${{ inputs.upload }}
+      UPLOAD_COVER: ${{ inputs.upload_cover }}
+      ENGINE_REPO: ${{ inputs.engine_repo }}
+      ENGINE_CMD: ${{ inputs.engine_cmd }}
+      VOICE: ${{ inputs.voice }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-inter >/dev/null
+          pip install -q playwright==1.47.0 edge-tts==6.1.12
+          python -m playwright install --with-deps chromium >/dev/null
+      - name: Write spec
+        run: |
+          mkdir -p out
+          printf '%s' "$SPEC" > spec.json
+          python -c "import json;json.load(open('spec.json'))"
+      - name: Render (built-in engine)
+        if: ${{ inputs.engine_repo == 'builtin' }}
+        run: python engine/render_spec.py spec.json out/video.mp4 out/cover.jpg --voice "$VOICE"
+      - name: Render (engine from GitHub)
+        if: ${{ inputs.engine_repo != 'builtin' }}
+        run: |
+          case "$ENGINE_REPO" in */*) ;; *) echo "engine_repo must be owner/name"; exit 1;; esac
+          git clone --depth 1 "https://github.com/$ENGINE_REPO" ext
+          cd ext
+          if [ -f package.json ]; then (npm ci || npm install) >/dev/null 2>&1; fi
+          if [ -f requirements.txt ]; then pip install -q -r requirements.txt; fi
+          export SPEC_FILE="$GITHUB_WORKSPACE/spec.json" OUT_DIR="$GITHUB_WORKSPACE/out"
+          bash -c "$ENGINE_CMD"
+          cd ..
+          f=$( (ls -t out/*.mp4 ext/out/*.mp4 2>/dev/null || find ext -name '*.mp4' -newer spec.json) | head -1 )
+          [ -n "$f" ] || { echo "The engine made no .mp4"; exit 1; }
+          [ "$f" = out/video.mp4 ] || cp "$f" out/video.mp4
+          ffmpeg -v error -y -ss 1.5 -i out/video.mp4 -frames:v 1 out/cover.jpg || true
+      - name: Upload
+        run: |
+          curl -sf -X PUT -H "Content-Type: video/mp4" -H "x-upsert: true" --data-binary @out/video.mp4 "$UPLOAD" >/dev/null
+          if [ -n "$UPLOAD_COVER" ] && [ -f out/cover.jpg ]; then curl -sf -X PUT -H "Content-Type: image/jpeg" -H "x-upsert: true" --data-binary @out/cover.jpg "$UPLOAD_COVER" >/dev/null || true; fi
+          echo "Uploaded $JOB"

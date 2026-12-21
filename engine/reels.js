@@ -1,0 +1,526 @@
+// Brass Awning Reels. 1080x1920. Every frame is a pure function of t: seek(t).
+const W = 1080, H = 1920, CX = 540;
+const stage = document.getElementById('stage');
+const SRC = (x) => /^https?:\/\//.test(String(x)) ? x : 'assets/' + x;
+const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstElementChild; };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const eo = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
+const eio = (t) => { t = clamp(t, 0, 1); return t < .5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+function spring(t, w = 15, z = .55) { if (t <= 0) return 0; const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t)); }
+const sp = (t, at, w, z) => spring(t - at, w, z);
+
+// ---------- icons ----------
+const IC = {
+  site: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M2.5 9h19"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M3 7l9 6 9-6"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+};
+const MARK = (id = 'm') => `<svg viewBox="0 0 40 40"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9aa3b2"/><stop offset=".45" stop-color="#fff"/><stop offset=".7" stop-color="#c6ccd6"/><stop offset="1" stop-color="#eef1f5"/></linearGradient></defs><path d="M6 30A24 24 0 0 1 30 6" fill="none" stroke="url(#${id})" stroke-width="7" stroke-linecap="round"/><circle cx="31" cy="29" r="4.4" fill="#e9ecf1"/></svg>`;
+const CURSOR = '<svg viewBox="0 0 32 32"><path d="M5 3l20 11.5-8.6 1.9-4 8.1z" fill="#fff" stroke="#0a1124" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+// ---------- text helpers ----------
+function riseLines(el, lines, soft = []) { // each line in its own mask
+  el.innerHTML = lines.map((l, i) => `<span class="mask"><span class="${soft.includes(i) ? 'soft' : ''}">${l}</span></span>`).join('');
+  return [...el.querySelectorAll('.mask>span')];
+}
+function drawRise(spans, lt, at, stagger = .11) {
+  spans.forEach((s, i) => { const p = sp(lt, at + i * stagger, 13, .78); s.style.transform = `translateY(${(1 - p) * 110}%)`; });
+}
+function swapText(slot, texts, times, lt) { // text that swaps inside a shape: each has its own mask
+  let k = 0; for (let i = 0; i < times.length; i++) if (lt >= times[i]) k = i;
+  const spans = slot.querySelectorAll('span');
+  spans.forEach((s, i) => {
+    let y = 110;
+    if (i === k) y = (1 - sp(lt, times[i], 14, .8)) * 110;
+    else if (i === k - 1) y = -sp(lt, times[k], 14, .9) * 110;
+    s.style.transform = `translateY(${y}%)`; s.style.visibility = (i === k || i === k - 1) ? 'inherit' : 'hidden';
+  });
+  return k;
+}
+function measure(text, font) { const c = measure.c || (measure.c = document.createElement('canvas').getContext('2d')); c.font = font; return c.measureText(text).width; }
+
+// ---------- cursor ----------
+let CUR = null;
+function cursorAt(x, y, press, ringP, ringXY) {
+  CUR.c.style.visibility = 'visible';
+  CUR.c.style.transform = `translate(${x - 8}px,${y - 6}px) scale(${1 - .16 * press})`;
+  if (ringP > 0 && ringP < 1) { const r = 20 + ringP * 70; CUR.r.style.visibility = 'visible'; CUR.r.style.left = (ringXY[0] - r) + 'px'; CUR.r.style.top = (ringXY[1] - r) + 'px'; CUR.r.style.width = CUR.r.style.height = 2 * r + 'px'; CUR.r.style.opacity = 1 - ringP; }
+}
+// a click path: move from a to b over [t0,t1], press at tc
+function cursorPath(lt, a, b, t0, t1, tc) {
+  const m = eio(prog(lt, t0, t1)), x = lerp(a[0], b[0], m), y = lerp(a[1], b[1], m);
+  const press = Math.max(0, 1 - Math.abs(lt - tc) / .09) * (lt > tc - .09 ? 1 : 0);
+  cursorAt(x, y, press, prog(lt, tc, tc + .45), b);
+}
+
+// ---------- scene kinds ----------
+const K = {};
+
+// Wordmark squeezes into its own dot; the dot grows into a lunar pill with a label.
+K.word = {
+  build(s) {
+    const font = '600 128px Inter', ww = measure('Brass Awning', font), x0 = CX - (ww + 44) / 2;
+    s.el.innerHTML = `<div class="abs wd" style="left:${x0}px;top:800px;font:${font};letter-spacing:-.04em;white-space:nowrap;transform-origin:${ww + 22}px 50%"><span class="mask" style="display:inline-block"><span>Brass Awning</span></span></div>
+      <div class="pill lunar pl" style="color:#0a1124;font-size:62px;font-weight:600;letter-spacing:-.03em"><span class="mask"><span>${s.label}</span></span></div>`;
+    s.x0 = x0; s.ww = ww; s.lw = measure(s.label, '600 62px Inter') * .97 + 130;
+    s.focus = [CX, 940];
+  },
+  draw(s, lt) {
+    const wd = s.el.querySelector('.wd'), word = wd.querySelector('.mask>span'), pl = s.el.querySelector('.pl'), lab = pl.querySelector('.mask>span');
+    word.style.transform = `translateY(${(1 - sp(lt, .05, 12, .8)) * 110}%)`;
+    const sq = eio(prog(lt, .45, .85));
+    wd.style.transform = `scaleX(${1 - sq})`; wd.style.visibility = sq >= .999 ? 'hidden' : 'inherit';
+    const dotX = s.x0 + s.ww + 22 + 18, dotY = 940 - 4;
+    const m = sp(lt, .8, 11, .7), cx = lerp(dotX, CX, m);
+    const w = lerp(36, s.lw, m), h = lerp(36, 150, sp(lt, .75, 12, .75));
+    pl.style.left = (cx - w / 2) + 'px'; pl.style.top = (dotY - h / 2) + 'px'; pl.style.width = w + 'px'; pl.style.height = h + 'px';
+    lab.style.transform = `translateY(${(1 - sp(lt, 1.0, 13, .8)) * 110}%)`;
+  }
+};
+
+// Big headline lines rising from mask lines; optional eyebrow and a pill below.
+K.head = {
+  build(s) {
+    const size = s.size || 116;
+    s.el.innerHTML = `${s.eyebrow ? `<div class="abs eyebrow" style="left:84px;top:${(s.y || 600) - 90}px"><span class="mask" style="display:inline-block"><span>${s.eyebrow}</span></span></div>` : ''}<div class="hl" style="top:${s.y || 600}px;font-size:${size}px"></div>`;
+    s.spans = riseLines(s.el.querySelector('.hl'), s.lines, s.soft || []);
+    s.focus = [CX, (s.y || 600) + 120];
+  },
+  draw(s, lt) {
+    drawRise(s.spans, lt, .08, .12);
+    const e = s.el.querySelector('.eyebrow .mask>span'); if (e) e.style.transform = `translateY(${(1 - sp(lt, 0, 13, .8)) * 110}%)`;
+  }
+};
+
+// Photo opened by a six-blade iris inside a rounded frame, with a glass label.
+K.photo = {
+  build(s) {
+    const fw = s.w || 900, fh = s.h || 1080, fx = CX - fw / 2, fy = s.y || 230;
+    s.el.innerHTML = `<div class="abs fr" style="left:${fx}px;top:${fy}px;width:${fw}px;height:${fh}px;border-radius:64px;overflow:hidden;background:#131d3b">
+      <img src="${SRC(s.src)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+      <svg class="iris" viewBox="0 0 ${fw} ${fh}" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      ${s.label ? `<div class="pill glass lb" style="left:40px;bottom:40px;height:104px;padding:0 40px;font-size:44px;font-weight:600;letter-spacing:-.02em;color:#fff"><span class="mask"><span>${s.label}</span></span></div>` : ''}</div>`;
+    s.fw = fw; s.fh = fh; s.focus = [CX, fy + fh / 2];
+  },
+  draw(s, lt) {
+    const fr = s.el.querySelector('.fr'), img = fr.querySelector('img');
+    const g = sp(lt, 0, 11, .8); fr.style.transform = `scale(${lerp(.86, 1, g)})`;
+    img.style.transform = `scale(${lerp(1.14, 1.02, eo(prog(lt, 0, 4)))})`;
+    // iris: 6 blades around a hexagonal aperture that opens
+    const a = eio(prog(lt, .12, .7)), R = Math.hypot(s.fw, s.fh) * .62 * a, cx = s.fw / 2, cy = s.fh / 2, rot = (1 - a) * 1.1;
+    const big = Math.hypot(s.fw, s.fh) * 1.2; let p = '';
+    for (let i = 0; i < 6; i++) {
+      const a0 = rot + i * Math.PI / 3, a1 = a0 + Math.PI / 3;
+      const v0 = [cx + R * Math.cos(a0), cy + R * Math.sin(a0)], v1 = [cx + R * Math.cos(a1), cy + R * Math.sin(a1)];
+      const ex = [cx + big * Math.cos(a0 + .9), cy + big * Math.sin(a0 + .9)], ex2 = [cx + big * Math.cos(a1 + .9), cy + big * Math.sin(a1 + .9)];
+      const sh = 38 + i * 4;
+      p += `<path d="M${v0} L${ex} L${ex2} L${v1} Z" fill="rgb(${sh - 18},${sh - 8},${sh + 28})" stroke="#0a1124" stroke-width="3"/>`;
+    }
+    fr.querySelector('.iris').innerHTML = a >= 1 ? '' : p;
+    const lb = fr.querySelector('.lb');
+    if (lb) { const q = sp(lt, .85, 12, .72); lb.style.transform = `scale(${q})`; lb.style.transformOrigin = '0 100%'; lb.querySelector('.mask>span').style.transform = `translateY(${(1 - sp(lt, 1.0, 13, .8)) * 110}%)`; }
+  }
+};
+
+// Icon chips popping on springs, timed by absolute scene-times in s.at.
+K.chips = {
+  build(s) {
+    const y0 = s.y || 420;
+    s.el.innerHTML = (s.title ? `<div class="hl" style="top:${y0 - 260}px;font-size:96px"></div>` : '') + s.items.map((it, i) => `<div class="chip" style="top:${y0 + i * 150}px"><i class="${i === s.hot ? 'lunar' : ''}" style="color:${i === s.hot ? '#0a1124' : '#e6e9ef'};background:${i === s.hot ? '' : 'rgba(255,255,255,.08)'}">${IC[it[0]]}</i>${it[1]}</div>`).join('');
+    if (s.title) s.spans = riseLines(s.el.querySelector('.hl'), s.title, s.soft || []);
+    s.focus = [CX, y0 + 100];
+  },
+  draw(s, lt) {
+    if (s.spans) drawRise(s.spans, lt, 0, .1);
+    s.el.querySelectorAll('.chip').forEach((c, i) => { const at = (s.at && s.at[i] != null) ? s.at[i] : .25 + i * .22, q = sp(lt, at, 14, .55); c.style.transform = `scale(${q})`; c.style.visibility = lt >= at ? 'inherit' : 'hidden'; });
+  }
+};
+
+// Phone whose bezel grows out of the screen edge; the screen scrolls; optional tap.
+K.phone = {
+  build(s) {
+    const pw = 620, ph = 1250, px = CX - pw / 2, py = s.y || 170, b = 20;
+    s.el.innerHTML = `<div class="phone ph" style="left:${px}px;top:${py}px;width:${pw}px;height:${ph}px">
+      <div class="screen sc2" style="left:${b}px;top:${b}px;right:${b}px;bottom:${b}px;border-radius:${96 - b}px"><img src="${SRC(s.src)}"></div>
+      <div class="abs isl" style="left:${pw / 2 - 90}px;top:${b + 18}px;width:180px;height:52px;border-radius:30px;background:#05070f"></div></div>
+      ${s.over || ''}`;
+    s.pw = pw; s.ph = ph; s.px = px; s.py = py; s.focus = [CX, py + ph / 2];
+  },
+  draw(s, lt) {
+    const ph = s.el.querySelector('.ph'), scr = ph.querySelector('.sc2'), img = scr.querySelector('img');
+    const g = sp(lt, 0, 10, .78); ph.style.transform = `translateY(${(1 - g) * 260}px) scale(${lerp(.9, 1, g)})`;
+    const bz = eo(prog(lt, .1, .55)); ph.style.background = `rgba(5,7,15,${bz})`; ph.style.boxShadow = `0 0 0 ${3 * bz}px #3a4256, 0 50px 120px rgba(0,0,0,${.55 * bz})`;
+    ph.querySelector('.isl').style.transform = `scaleX(${bz})`;
+    if (s.scroll) { const [a, b2, t0, t1] = s.scroll; img.style.transform = `translateY(${-lerp(a, b2, eio(prog(lt, t0, t1)))}px)`; }
+    if (s.tap) { const [x, y, t0, tc] = s.tap; cursorPath(lt, [x + 260, y + 420], [x, y], t0, tc - .05, tc); }
+    if (s.extra) s.extra(s, lt);
+  }
+};
+
+// One shape keeps morphing through states. Optional big number above.
+K.status = {
+  build(s) {
+    const font = '600 60px Inter';
+    s.ws = s.steps.map(st => measure(st[0], font) + (st[1] ? 120 : 0) + 120);
+    s.el.innerHTML = `${s.big ? `<div class="abs num bg" style="left:0;right:0;top:${(s.y || 900) - 470}px;text-align:center;font-size:380px;color:#fff"><span class="mask" style="display:inline-block"><span>${s.big}</span></span></div>` : ''}
+      ${s.sub ? `<div class="abs sb" style="left:0;right:0;top:${(s.y || 900) - 110}px;text-align:center;font-size:40px;color:#a8b0bd"><span class="mask" style="display:inline-block"><span>${s.sub}</span></span></div>` : ''}
+      <div class="pill lunar st" style="top:${(s.y || 900) - 0}px;height:150px;color:#0a1124;font:${font};letter-spacing:-.03em">
+       <i class="ic" style="width:88px;height:88px;border-radius:50%;background:#0a1124;color:#fff;display:grid;place-items:center;margin-right:24px;flex:none"><span style="width:44px;height:44px;display:block">${IC.check}</span></i>
+       <span class="mask slot" style="position:relative;height:74px;display:block;flex:none">${s.steps.map(st => `<span style="position:absolute;left:0;top:0;white-space:nowrap">${st[0]}</span>`).join('')}</span></div>`;
+    const bg = s.el.querySelector('.bg'); if (bg) { bg.style.whiteSpace = 'nowrap'; const w = bg.querySelector('.mask').getBoundingClientRect().width; if (w > 920) { const f = 380 * 920 / w; bg.style.fontSize = f + 'px'; bg.style.top = ((s.y || 900) - 110 - f * .95) + 'px'; } }
+    s.focus = [CX, (s.y || 900) + 75];
+  },
+  draw(s, lt) {
+    const st = s.el.querySelector('.st'), times = s.steps.map(x => x[2]);
+    const k = swapText(st.querySelector('.slot'), s.steps.map(x => x[0]), times, lt);
+    let w = s.ws[0] * sp(lt, times[0], 12, .7); for (let i = 1; i <= k; i++) w += (s.ws[i] - s.ws[i - 1]) * sp(lt, times[i], 12, .7);
+    const h = 150 * sp(lt, times[0] - .05, 13, .75);
+    st.style.width = Math.max(0, w) + 'px'; st.style.left = (CX - w / 2) + 'px'; st.style.height = h + 'px'; st.style.top = ((s.y || 900) + 75 - h / 2) + 'px';
+    st.querySelector('.slot').style.width = (measure(s.steps[k][0], '600 60px Inter') + 8) + 'px';
+    const ic = st.querySelector('.ic'), on = !!s.steps[k][1]; ic.style.transform = `scale(${on ? sp(lt, times[k] + .1, 15, .5) : 0})`; ic.style.display = on ? 'grid' : 'none';
+    const pct = s.steps[k][3]; if (pct) { const v = Math.round(100 * eio(prog(lt, times[k] + .1, (times[k + 1] || lt + 1) - .1))); st.querySelector('.slot').children[k].textContent = pct.replace('#', v); }
+    const bg = s.el.querySelector('.bg .mask>span'); if (bg) bg.style.transform = `translateY(${(1 - sp(lt, s.bigAt || 0, 11, .75)) * 110}%)`;
+    const sb = s.el.querySelector('.sb .mask>span'); if (sb) sb.style.transform = `translateY(${(1 - sp(lt, (s.bigAt || 0) + .25, 13, .8)) * 110}%)`;
+  }
+};
+
+// Plan card: rises, price counts up, items pop.
+K.card = {
+  build(s) {
+    s.el.innerHTML = `${s.tag ? `<div class="pill lunar tg" style="left:${CX - 190}px;top:${(s.y || 330) - 46}px;width:380px;height:92px;color:#0a1124;font-size:38px;font-weight:600;z-index:2">${s.tag}</div>` : ''}
+    <div class="card cd" style="left:110px;top:${s.y || 330}px;width:860px;padding:70px 70px 64px;${s.dark ? 'background:#0a1124;color:#f1f3f7;box-shadow:inset 0 0 0 2px rgba(198,204,214,.16),0 40px 90px rgba(0,0,0,.35)' : ''}">
+      <div style="font-size:54px;font-weight:600;letter-spacing:-.03em">${s.name}</div>
+      <div style="font-size:34px;color:${s.dark ? '#a8b0bd' : '#4a5266'};margin-top:10px">${s.for}</div>
+      <div style="display:flex;align-items:baseline;gap:18px;margin-top:44px"><b class="pr" style="font-size:190px;font-weight:500;letter-spacing:-.06em;line-height:.9">$0</b><span style="font-size:38px;color:${s.dark ? '#a8b0bd' : '#4a5266'}">${s.per}</span></div>
+      <div style="margin-top:46px;display:grid;gap:22px">${s.items.map(it => `<div class="it" style="display:flex;align-items:center;gap:22px;font-size:40px"><i style="width:44px;height:44px;border-radius:50%;background:${s.dark ? '#dfe2e8' : '#0a1124'};color:${s.dark ? '#0a1124' : '#fff'};display:grid;place-items:center;flex:none"><span style="width:26px;height:26px;display:block">${IC.check}</span></i>${it}</div>`).join('')}</div></div>`;
+    s.focus = [CX, (s.y || 330) + 380];
+  },
+  draw(s, lt) {
+    const cd = s.el.querySelector('.cd'), g = sp(lt, 0, 10, .75);
+    cd.style.transform = `translateY(${(1 - g) * 300}px) scale(${lerp(.9, 1, g)})`;
+    cd.querySelector('.pr').textContent = '$' + Math.round(s.price * eo(prog(lt, .25, 1.1)));
+    cd.querySelectorAll('.it').forEach((it, i) => { const q = sp(lt, .6 + i * .16, 15, .6); it.style.transform = `translateX(${(1 - q) * -40}px)`; it.style.opacity = q > 0.02 ? 1 : 0; it.style.visibility = lt > .6 + i * .16 ? 'inherit' : 'hidden'; });
+    const tg = s.el.querySelector('.tg'); if (tg) { tg.style.transform = `scale(${sp(lt, .45, 15, .5)})`; }
+  }
+};
+
+// DM bubbles piling up.
+K.dms = {
+  build(s) {
+    s.el.innerHTML = `<div class="hl" style="top:250px;font-size:104px"></div>` + s.msgs.map((m, i) => `<div class="abs dm" style="${i % 2 ? 'right:84px' : 'left:84px'};top:${640 + i * 150}px;padding:30px 42px;border-radius:44px;background:${i % 2 ? '#1c2a52' : 'rgba(255,255,255,.09)'};font-size:44px;color:#e6e9ef;transform-origin:${i % 2 ? '100%' : '0'} 50%">${m}</div>`).join('')
+      + `<div class="abs bd" style="left:800px;top:230px;width:180px;height:180px;border-radius:50%;background:#e5484d;display:grid;place-items:center;font:700 84px Inter;color:#fff">0</div>`;
+    s.spans = riseLines(s.el.querySelector('.hl'), s.title, s.soft || []); s.focus = [CX, 900];
+  },
+  draw(s, lt) {
+    drawRise(s.spans, lt, 0, .12); let n = 0;
+    s.el.querySelectorAll('.dm').forEach((d, i) => { const at = .35 + i * .28; d.style.transform = `scale(${sp(lt, at, 16, .55)})`; d.style.visibility = lt > at ? 'inherit' : 'hidden'; if (lt > at) n++; });
+    const bd = s.el.querySelector('.bd'); let bump = 0; for (let i = 0; i < n; i++) bump += Math.max(0, 1 - (lt - (.35 + i * .28)) / .18); bd.textContent = n * 3 + (n ? 2 : 0); bd.style.transform = `scale(${sp(lt, .35, 15, .45) * (1 + .14 * bump)})`; bd.style.visibility = lt > .35 ? 'inherit' : 'hidden';
+  }
+};
+
+// Booking flow on a phone: pick a slot, request, notification, approve -> approved.
+K.booking = {
+  build(s) {
+    const pw = 620, ph = 1250, px = CX - pw / 2, py = 170;
+    const days = ['Thu 8', 'Fri 9', 'Sat 10', 'Sun 11'], slots = ['10:00 AM', '11:30 AM', '1:00 PM', '3:00 PM', '4:30 PM', '6:00 PM'];
+    s.el.innerHTML = `<div class="phone ph" style="left:${px}px;top:${py}px;width:${pw}px;height:${ph}px">
+      <div class="screen" style="left:20px;top:20px;right:20px;bottom:20px;border-radius:76px;background:#f6f7f9;color:#0a1124;padding:120px 40px 0">
+        <div style="font-size:30px;color:#4a5266">${s.biz || 'Fade &amp; Co. Barbers'}</div>
+        <div style="font-size:52px;font-weight:600;letter-spacing:-.03em;margin-top:8px">Book a time</div>
+        <div style="display:flex;gap:14px;margin-top:34px">${days.map((d, i) => `<div style="flex:1;height:108px;border-radius:28px;display:grid;place-items:center;text-align:center;font-size:26px;font-weight:600;line-height:1.25;${i === 2 ? 'background:#0a1124;color:#fff' : 'background:#fff;box-shadow:inset 0 0 0 2px #e3e6ec'}">${d.replace(' ', '<br>')}</div>`).join('')}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:34px">${slots.map((t, i) => `<div class="slot" data-i="${i}" style="height:96px;border-radius:999px;display:grid;place-items:center;font-size:32px;font-weight:600;background:#fff;box-shadow:inset 0 0 0 2px #e3e6ec">${t}</div>`).join('')}</div>
+        <div class="rq" style="margin-top:40px;height:112px;border-radius:999px;background:#0a1124;color:#fff;display:grid;place-items:center;font-size:36px;font-weight:600">Request booking</div>
+      </div>
+      <div class="abs lock" style="left:20px;top:20px;right:20px;bottom:20px;border-radius:76px;overflow:hidden;background:radial-gradient(120% 80% at 30% 10%,#2a3a68,#0a1124 70%)">
+        <div style="position:absolute;left:0;right:0;top:150px;text-align:center;font-size:150px;font-weight:300;letter-spacing:-.04em;color:#fff">9:41</div>
+        <div class="nt glass" style="position:absolute;left:28px;right:28px;top:430px;border-radius:44px;padding:30px 32px;color:#fff">
+          <div style="display:flex;align-items:center;gap:16px;font-size:26px;color:rgba(255,255,255,.8)"><span style="width:52px;height:52px;border-radius:14px;background:#0a1124;display:grid;place-items:center"><span style="width:34px;height:34px;display:block">${MARK('nm')}</span></span>Brass Awning Dashboard · now</div>
+          <div style="font-size:36px;font-weight:600;margin-top:18px">New booking request</div>
+          <div style="font-size:31px;color:rgba(255,255,255,.85);margin-top:6px">Sat 10 · 3:00 PM · ${s.service || 'Skin fade'}</div>
+          <div class="ap pill lunar" style="position:relative;margin-top:26px;height:96px;width:100%;color:#0a1124;font-size:34px;font-weight:600"><span class="mask slot2" style="position:relative;height:44px;width:220px;display:block"><span style="position:absolute;left:0;right:0;text-align:center">Approve</span><span style="position:absolute;left:0;right:0;text-align:center">Approved ✓</span></span></div>
+        </div></div>
+      <div class="abs isl" style="left:${pw / 2 - 90}px;top:38px;width:180px;height:52px;border-radius:30px;background:#05070f;z-index:3"></div></div>`;
+    s.px = px; s.py = py; s.focus = [CX, py + ph / 2];
+  },
+  draw(s, lt) {
+    const [tPick, tReq, tNotif, tApprove] = s.at, ph = s.el.querySelector('.ph');
+    const g = sp(lt, 0, 10, .78); ph.style.transform = `translateY(${(1 - g) * 260}px) scale(${lerp(.9, 1, g)})`;
+    const sl = s.el.querySelector('.slot[data-i="3"]'), picked = lt > tPick;
+    sl.style.background = picked ? '#0a1124' : '#fff'; sl.style.color = picked ? '#fff' : '#0a1124'; sl.style.transform = `scale(${1 - .06 * Math.max(0, 1 - Math.abs(lt - tPick) / .12)})`;
+    const lock = s.el.querySelector('.lock'), lk = eio(prog(lt, tNotif - .45, tNotif - .05));
+    lock.style.clipPath = `inset(0 0 ${(1 - lk) * 100}% 0 round 76px)`; lock.style.visibility = lk > 0 ? 'inherit' : 'hidden';
+    const nt = s.el.querySelector('.nt'), n = sp(lt, tNotif, 12, .62); nt.style.transform = `translateY(${(1 - n) * -520}px)`;
+    swapText(s.el.querySelector('.slot2'), ['Approve', 'Approved ✓'], [-9, tApprove + .05], lt);
+    s.el.querySelector('.ap').style.transform = `scale(${1 - .05 * Math.max(0, 1 - Math.abs(lt - tApprove) / .12)})`;
+    // cursor: pick slot, then request, then approve
+    const sx = s.px + 20 + 40 + 270 + 8 + 135, sy = s.py + 20 + 120 + 30 + 8 + 62 + 34 + 108 + 34 + 112 + 16 + 48, rx = CX, ry = s.py + 20 + 120 + 30 + 70 + 34 + 108 + 34 + 3 * 112 + 40 + 56 - 112;
+    const ax = CX, ay = s.py + 20 + 430 + 30 + 52 + 18 + 44 + 40 + 26 + 48;
+    if (lt < tReq + .3) { if (lt < tPick + .2) cursorPath(lt, [sx + 220, sy + 380], [sx, sy], .2, tPick - .05, tPick); else cursorPath(lt, [sx, sy], [rx, ry], tPick + .2, tReq - .05, tReq); }
+    else if (lt > tNotif + .4) cursorPath(lt, [ax + 200, ay + 330], [ax, ay], tNotif + .4, tApprove - .05, tApprove);
+  }
+};
+
+// Dashboard bento with counting numbers and a bar chart that draws across.
+K.dash = {
+  build(s) {
+    const tiles = [['cal', 'Bookings', 12, 'this week'], ['chat', 'Messages', 5, 'new'], ['eye', 'Site visits', 318, 'this month']];
+    s.el.innerHTML = `<div class="hl" style="top:250px;font-size:100px"></div>` + tiles.map((t, i) => `<div class="card tl" style="left:${i < 2 ? 84 + i * 470 : 84}px;top:${i < 2 ? 560 : 960}px;width:${i < 2 ? 442 : 912}px;height:${i < 2 ? 370 : 380}px;padding:44px">
+      <div style="display:flex;align-items:center;gap:18px;font-size:34px;color:#4a5266"><span style="width:44px;height:44px;display:block;color:#0a1124">${IC[t[0]]}</span>${t[1]}</div>
+      <div style="display:flex;align-items:baseline;gap:16px;margin-top:22px"><b class="n" data-v="${t[2]}" style="font-size:${i < 2 ? 150 : 130}px;font-weight:500;letter-spacing:-.05em;line-height:1">0</b><span style="font-size:32px;color:#4a5266">${t[3]}</span></div>
+      ${i === 2 ? `<div class="bars" style="position:absolute;right:44px;bottom:44px;display:flex;align-items:flex-end;gap:16px;height:200px">${[40, 62, 48, 80, 70, 96, 88].map(h => `<i style="display:block;width:42px;height:${h}%;border-radius:12px;background:#0a1124;transform-origin:bottom"></i>`).join('')}</div>` : ''}</div>`).join('');
+    s.spans = riseLines(s.el.querySelector('.hl'), s.title, s.soft || []); s.focus = [CX, 900];
+  },
+  draw(s, lt) {
+    drawRise(s.spans, lt, 0, .12);
+    s.el.querySelectorAll('.tl').forEach((t, i) => { const q = sp(lt, .2 + i * .14, 12, .68); t.style.transform = `translateY(${(1 - q) * 200}px) scale(${lerp(.88, 1, q)})`; t.style.visibility = lt > .2 + i * .14 ? 'inherit' : 'hidden'; const n = t.querySelector('.n'); n.textContent = Math.round(+n.dataset.v * eo(prog(lt, .4 + i * .14, 1.4 + i * .14))); });
+    s.el.querySelectorAll('.bars i').forEach((b, i) => { b.style.transform = `scaleY(${sp(lt, .7 + i * .07, 14, .6)})`; });
+  }
+};
+
+// Search: a bar types a query; results arrive; the business card rises to the top.
+K.search = {
+  build(s) {
+    s.el.innerHTML = `<div class="pill sbar" style="left:84px;top:${s.y || 300}px;width:912px;height:132px;background:#f6f7f9;color:#0a1124;justify-content:flex-start;padding:0 44px;font-size:46px;gap:26px"><span style="width:52px;height:52px;display:block;color:#6b7486">${IC.search}</span><span class="q"></span><span class="caret" style="width:4px;height:56px;background:#0a1124;display:block"></span></div>
+      ${[0, 1, 2].map(i => `<div class="card rs" style="left:84px;top:${(s.y || 300) + 190 + i * 175}px;width:912px;height:150px;padding:34px 44px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 2px rgba(198,204,214,.1)"><i style="display:block;width:${[520, 420, 600][i]}px;height:30px;border-radius:15px;background:rgba(255,255,255,.14)"></i><i style="display:block;width:${[320, 380, 260][i]}px;height:24px;border-radius:12px;background:rgba(255,255,255,.08);margin-top:24px"></i></div>`).join('')}
+      ${s.ask ? `<div class="hl ask" style="top:${(s.y || 300) + 790}px;font-size:120px;text-align:left"></div>` : ''}`;
+    if (s.ask) s.spans = riseLines(s.el.querySelector('.ask'), s.ask, [1]);
+    s.focus = [CX, (s.y || 300) + 66];
+  },
+  draw(s, lt) {
+    const bar = s.el.querySelector('.sbar'), g = sp(lt, 0, 12, .72); bar.style.transform = `scaleX(${lerp(.2, 1, g)})`; bar.style.transformOrigin = '66px 50%';
+    const n = Math.floor(clamp((lt - .45) / .055, 0, s.query.length)); bar.querySelector('.q').textContent = s.query.slice(0, n);
+    bar.querySelector('.caret').style.opacity = (Math.floor(lt * 2.4) % 2 === 0 || n < s.query.length) ? 1 : 0;
+    const t1 = .45 + s.query.length * .055 + .2;
+    s.el.querySelectorAll('.rs').forEach((r, i) => { const q = sp(lt, t1 + i * .12, 13, .7); r.style.transform = `translateY(${(1 - q) * 120}px)`; r.style.visibility = lt > t1 + i * .12 ? 'inherit' : 'hidden'; });
+    if (s.spans) drawRise(s.spans, lt, s.askAt, .14);
+  }
+};
+
+// Google-style business profile that builds itself: photo, name, stars, hours, map pins.
+K.profile = {
+  build(s) {
+    s.el.innerHTML = `<div class="card pf" style="left:84px;top:240px;width:912px;padding:0;overflow:hidden">
+      <div class="ph2" style="height:470px;background:url(${SRC(s.photo || 'barber.jpg')}) center/cover"></div>
+      <div style="padding:44px 50px 50px">
+        <div style="font-size:58px;font-weight:600;letter-spacing:-.03em">${s.name || 'Fade &amp; Co. Barbers'}</div>
+        <div class="stars" style="display:flex;align-items:center;gap:8px;margin-top:16px;font-size:36px;color:#4a5266"><b style="color:#0a1124;margin-right:8px">${s.rating || '4.9'}</b>${[0, 1, 2, 3, 4].map(() => `<span style="width:40px;height:40px;display:block;color:#c99a2e">${IC.star}</span>`).join('')}<span style="margin-left:10px">(${s.reviews || 126})</span></div>
+        <div class="hr" style="margin-top:22px;font-size:36px;color:#4a5266"><b style="color:#17803d;font-weight:600">Open</b> · ${s.hours || 'Closes 8 PM'} · ${s.category || 'Barber shop'}</div>
+        <div style="display:flex;gap:18px;margin-top:36px">${['Call', 'Directions', 'Website', 'Book'].map((b, i) => `<div class="bt" style="flex:1;height:96px;border-radius:999px;display:grid;place-items:center;font-size:32px;font-weight:600;${i === 3 ? 'background:#0a1124;color:#fff' : 'box-shadow:inset 0 0 0 2px #d5d9e1'}">${b}</div>`).join('')}</div>
+      </div></div>`;
+    s.focus = [CX, 600];
+  },
+  draw(s, lt) {
+    const pf = s.el.querySelector('.pf'), g = sp(lt, 0, 10, .75); pf.style.transform = `translateY(${(1 - g) * 260}px) scale(${lerp(.9, 1, g)})`;
+    s.el.querySelector('.ph2').style.clipPath = `inset(0 ${(1 - eio(prog(lt, .2, .8))) * 100}% 0 0)`;
+    s.el.querySelectorAll('.stars span').forEach((st, i) => { st.style.transform = `scale(${sp(lt, .9 + i * .1, 16, .45)})`; });
+    const hr = s.el.querySelector('.hr'); hr.style.clipPath = `inset(0 ${(1 - eio(prog(lt, 1.5, 2.1))) * 100}% 0 0)`;
+    s.el.querySelectorAll('.bt').forEach((b, i) => { b.style.transform = `scale(${sp(lt, 2.0 + i * .1, 15, .55)})`; });
+  }
+};
+K.map = {
+  build(s) {
+    let roads = ''; for (let i = 0; i < 9; i++) roads += `<path d="M${-100 + i * 160} -50 L${200 + i * 140} 1400" stroke="rgba(198,204,214,.10)" stroke-width="${i % 3 ? 10 : 22}"/>`;
+    for (let i = 0; i < 7; i++) roads += `<path d="M-50 ${120 + i * 200} L1150 ${40 + i * 210}" stroke="rgba(198,204,214,.10)" stroke-width="${i % 2 ? 10 : 18}"/>`;
+    const pins = [[220, 380], [760, 300], [330, 860], [820, 760], [620, 1080], [180, 1120]];
+    s.el.innerHTML = `<div class="abs mp" style="left:60px;top:200px;width:960px;height:1160px;border-radius:64px;overflow:hidden;background:#131d3b"><svg viewBox="0 0 960 1160" style="position:absolute;inset:0;width:100%;height:100%">${roads}</svg>
+      ${pins.map((p, i) => `<div class="abs pn" style="left:${p[0] - 28}px;top:${p[1] - 70}px;width:56px;height:70px;color:#6b7486;transform-origin:50% 100%">${IC.pin}</div>`).join('')}
+      <div class="abs me" style="left:330px;top:640px;transform-origin:0 0"><div style="position:absolute;left:-70px;top:-170px;width:140px;height:170px;color:#fff;transform-origin:50% 100%" class="bp"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z" fill="url(#lg)" /><defs><linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9aa3b2"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#c6ccd6"/></linearGradient></defs><circle cx="12" cy="10" r="2.8" fill="#0a1124"/></svg></div>
+        <div class="pill lunar lbl" style="left:90px;top:-150px;height:100px;padding:0 40px;color:#0a1124;font-size:40px;font-weight:600">${s.label || 'Fade &amp; Co. · 4.9 ★'}</div></div></div>`;
+    s.focus = [CX, 840];
+  },
+  draw(s, lt) {
+    const mp = s.el.querySelector('.mp'), g = sp(lt, 0, 10, .8); mp.style.transform = `scale(${lerp(1.15, 1, g)})`;
+    s.el.querySelectorAll('.pn').forEach((p, i) => { p.style.transform = `scale(${sp(lt, .2 + i * .08, 15, .5)})`; });
+    s.el.querySelector('.bp').style.transform = `scale(${sp(lt, .9, 13, .45)})`;
+    const l = s.el.querySelector('.lbl'); l.style.transform = `scale(${sp(lt, 1.3, 14, .55)})`; l.style.transformOrigin = '0 50%';
+  }
+};
+
+// A bar drawn across in two halves.
+K.split = {
+  build(s) {
+    s.el.innerHTML = `<div class="hl" style="top:330px;font-size:104px"></div>
+      <div class="abs" style="left:84px;top:820px;width:912px;height:150px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden"><i class="h1 lunar" style="position:absolute;left:0;top:0;bottom:0;width:50%;display:block"></i><i class="h2" style="position:absolute;left:50%;top:0;bottom:0;width:50%;display:block;background:#2a3a68"></i></div>
+      <div class="abs l1" style="left:84px;top:1010px;font-size:44px;font-weight:600">50% to start</div><div class="abs l2" style="right:84px;top:1010px;font-size:44px;font-weight:600;color:#c6ccd6;text-align:right">50% when you're happy</div>`;
+    s.spans = riseLines(s.el.querySelector('.hl'), s.title, [1]); s.focus = [CX, 895];
+  },
+  draw(s, lt) {
+    drawRise(s.spans, lt, 0, .12);
+    s.el.querySelector('.h1').style.clipPath = `inset(0 ${(1 - eio(prog(lt, .3, .9))) * 100}% 0 0)`;
+    s.el.querySelector('.h2').style.clipPath = `inset(0 ${(1 - eio(prog(lt, s.at2 || 1.3, (s.at2 || 1.3) + .6))) * 100}% 0 0)`;
+    const a = s.el.querySelector('.l1'), b = s.el.querySelector('.l2');
+    a.style.transform = `scale(${sp(lt, .6, 15, .6)})`; a.style.transformOrigin = '0 0'; b.style.transform = `scale(${sp(lt, (s.at2 || 1.3) + .3, 15, .6)})`; b.style.transformOrigin = '100% 0';
+  }
+};
+
+// Photo grid unfolding: centre, plus, corners.
+K.bento = {
+  build(s) {
+    const S = s.S || 300, G = 24, y0 = s.y || 340;
+    s.el.innerHTML = (s.title ? `<div class="hl" style="top:${y0 + 3 * S + 2 * G + 44}px;font-size:92px"></div>` : '') + s.srcs.map((src, i) => { const c = i % 3, r = Math.floor(i / 3); return `<div class="abs tile" data-o="${i === 4 ? 0 : (c === 1 || r === 1) ? 1 : 2}" style="left:${CX - S / 2 + (c - 1) * (S + G)}px;top:${y0 + r * (S + G)}px;width:${S}px;height:${S}px;border-radius:44px;overflow:hidden;background:#131d3b"><img src="${SRC(src)}" style="width:100%;height:100%;object-fit:cover"></div>`; }).join('');
+    if (s.title) s.spans = riseLines(s.el.querySelector('.hl'), s.title, s.soft || []);
+    s.focus = [CX, y0 + S * 1.5 + G];
+  },
+  draw(s, lt) {
+    s.el.querySelectorAll('.tile').forEach((t) => { const o = +t.dataset.o, at = [0, .3, .55][o], q = sp(lt, at, 12, .6); t.style.transform = `scale(${q})`; t.style.visibility = lt > at ? 'inherit' : 'hidden'; });
+    if (s.spans) drawRise(s.spans, lt, .9, .12);
+  }
+};
+
+// Founder: photo grows out of a dot, name rises.
+K.dave = {
+  build(s) {
+    s.el.innerHTML = `<div class="abs dp" style="left:${CX - 260}px;top:330px;width:520px;height:520px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 10px rgba(198,204,214,.18),0 40px 90px rgba(0,0,0,.4)"><img src="${SRC(s.photo || 'dave.jpg')}" style="width:100%;height:100%;object-fit:cover"></div>
+      <div class="hl" style="top:960px;font-size:132px;text-align:center"></div>
+      <div class="abs eyebrow fe" style="left:0;right:0;top:1250px;justify-content:center"><span class="mask" style="display:inline-block"><span>${s.role || 'Founder, Brass Awning · Toronto'}</span></span></div>`;
+    s.spans = riseLines(s.el.querySelector('.hl'), [s.hello || 'Hi, I\'m Dave.']); s.focus = [CX, 590];
+  },
+  draw(s, lt) {
+    const d = s.el.querySelector('.dp'), q = sp(lt, 0, 10, .7); d.style.transform = `scale(${q})`;
+    drawRise(s.spans, lt, .25); s.el.querySelector('.fe .mask>span').style.transform = `translateY(${(1 - sp(lt, .55, 13, .8)) * 110}%)`;
+  }
+};
+
+// End card.
+K.end = {
+  build(s) {
+    s.el.innerHTML = `<div class="abs mk" style="left:${CX - 120}px;top:430px;width:240px;height:240px">${MARK('em')}</div>
+      <div class="hl" style="top:760px;font-size:96px;text-align:center"></div>
+      <div class="pill lunar url" style="left:${CX - 330}px;top:1060px;width:660px;height:150px;color:#0a1124;font-size:58px;font-weight:600;letter-spacing:-.03em"><span class="mask"><span>brassawning.com</span></span></div>`;
+    s.spans = riseLines(s.el.querySelector('.hl'), s.lines || ['Book a free', '15-minute call.'], [1]); s.focus = [CX, 550];
+  },
+  draw(s, lt) {
+    const mk = s.el.querySelector('.mk'); mk.style.transform = `scale(${sp(lt, 0, 12, .5)}) rotate(${(1 - sp(lt, 0, 9, .7)) * -40}deg)`;
+    drawRise(s.spans, lt, .3, .12);
+    const u = s.el.querySelector('.url'), w = sp(lt, .6, 12, .7); u.style.transform = `scaleX(${w})`; u.querySelector('.mask>span').style.transform = `translateY(${(1 - sp(lt, .85, 13, .8)) * 110}%)`;
+  }
+};
+
+// ---------- reels ----------
+const LINES = window.LINES, TEXT = window.TEXT;
+const REELS = {
+  r1: { lines: [0, 7], scenes: (T) => [
+    { kind: 'photo', ln: 0, src: 'storefront.jpg', label: 'Great in person' },
+    { kind: 'search', ln: 1, query: 'barber near me', ask: ['Online?', 'Nobody finds it.'], askAt: T(1, .05), y: 260 },
+    { kind: 'word', ln: 2, label: 'fixes that.' },
+    { kind: 'chips', ln: 3, y: 470, title: ['Everything,', 'set up for you.'], soft: [1], hot: 0, items: [['site', 'Website'], ['cal', 'Online booking'], ['pin', 'Google profile'], ['mail', 'Professional email'], ['print', 'Flyers + cards'], ['play', 'Launch videos']], times: [T(3, .02), T(3, .22), T(3, .45), T(3, .68), T(4, .1), T(4, .5)] },
+    { kind: 'phone', ln: 5, src: 'site-long.jpg', scroll: [0, 1650, .7, 3.6] },
+    { kind: 'end', ln: 6 },
+  ] },
+  r2: { lines: [7, 13], scenes: (T) => [
+    { kind: 'status', ln: 0, big: '14 DAYS', sub: 'first call to launch day', y: 1000, bigAt: .1, steps: [['First call', 0, .9], ['Launch day', 1, T(0, .7)]] },
+    { kind: 'status', ln: 1, big: 'DAY 1', sub: 'free 15-minute call', y: 1000, steps: [['Free call', 0, .5], ['Fixed price', 1, T(1, .6)]] },
+    { kind: 'phone', ln: 2, src: 'site-hero.jpg', tap: [450, 858, 1.0, T(2, .62)], extra: approveBadge },
+    { kind: 'chips', ln: 3, y: 560, title: ['Then I build', 'the rest.'], soft: [1], hot: 0, items: [['site', 'Pages'], ['cal', 'Online booking'], ['pin', 'Google profile'], ['mail', 'Email + dashboard']], times: [T(3, .05), T(3, .3), T(3, .55), T(3, .78)] },
+    { kind: 'head', ln: 4, y: 640, eyebrow: 'Days 12–13', lines: ['You review it.', 'I make changes.'], soft: [1] },
+    { kind: 'status', ln: 5, big: 'DAY 14', sub: 'launch day', y: 1000, steps: [['Building #%', 0, .05, 'Building #%'], ["You're live", 1, T(5, .45)]] },
+    { kind: 'end', after: true },
+  ] },
+  r3: { lines: [13, 19], scenes: (T) => [
+    { kind: 'dms', ln: 0, title: ['Still booking', 'in your DMs?'], soft: [1], msgs: ['hi r u open sat?', 'how much for a fade', 'can i come at 3??', 'hello?'] },
+    { kind: 'booking', ln: 1, times: [T(1, .5), T(1, .9), T(2, .02), T(3, .45)] },
+    { kind: 'dash', ln: 4, title: ['All in one', 'dashboard.'], soft: [1] },
+    { kind: 'head', ln: 5, y: 520, lines: ['Less back', 'and forth.', 'More time for', 'customers.'], soft: [2, 3], size: 112 },
+    { kind: 'end', after: true },
+  ] },
+  r4: { lines: [19, 24], scenes: (T) => [
+    { kind: 'search', ln: 0, query: 'barber near me', ask: ['Do you', 'show up?'], askAt: T(1, 0), y: 280 },
+    { kind: 'profile', ln: 2 },
+    { kind: 'map', ln: 3 },
+    { kind: 'head', ln: 4, y: 640, eyebrow: 'Google profile + SEO', lines: ['More people', 'find you.', 'More walk in.'], soft: [1] },
+    { kind: 'end', after: true },
+  ] },
+  r5: { lines: [24, 30], scenes: (T) => [
+    { kind: 'head', ln: 0, y: 620, lines: ['How much is', 'a website?'], soft: [1], size: 130 },
+    { kind: 'status', ln: 1, big: 'FIXED', sub: 'one price, agreed up front', y: 1000, steps: [['Fixed price', 1, .5]] },
+    { kind: 'card', ln: 2, name: 'Starter Website', for: 'Look legit online, fast.', price: 349, per: 'one-time', items: ['Up to 5 pages', 'Google profile set up', 'About 7 days'] },
+    { kind: 'card', ln: 3, dark: true, tag: 'Most popular', name: 'Business Online', for: 'The complete package.', price: 899, per: 'one-time', items: ['Up to 8 pages', 'Online booking + dashboard', 'Professional email', 'About 14 days'] },
+    { kind: 'split', ln: 4, title: ['Half to start.', 'Half when happy.'], at2: T(4, .55) },
+    { kind: 'head', ln: 5, y: 600, lines: ['No surprise', 'invoices.', 'You own it all.'], soft: [2], size: 120 },
+    { kind: 'end', after: true },
+  ] },
+  r6: { lines: [30, 35], scenes: (T) => [
+    { kind: 'dave', ln: 0 },
+    { kind: 'status', ln: 1, big: 'SOLO', sub: 'one person, start to finish', y: 1000, steps: [['First call', 0, .2], ['Launch day', 0, T(1, .45)], ['And after', 1, T(1, .8)]] },
+    { kind: 'photo', ln: 2, src: 'restaurant.jpg', label: 'Family restaurant' },
+    { kind: 'bento', ln: 3, y: 210, S: 272, srcs: ['barber.jpg', 'florist.jpg', 'salon.jpg', 'bakery.jpg', 'storefront.jpg', 'barista.jpg', 'jollof.jpg', 'owner.jpg', 'cafe.jpg'], title: ['Built for busy', 'owners.'], soft: [1] },
+    { kind: 'end', ln: 4, lines: ["Let's get you", 'online.'] },
+  ] },
+};
+function approveBadge(s, lt) {
+  if (!s.badge) { s.badge = $(`<div class="pill lunar" style="left:${CX - 230}px;top:1220px;width:460px;height:130px;color:#0a1124;font-size:52px;font-weight:600;gap:18px"><span style="width:58px;height:58px;border-radius:50%;background:#0a1124;color:#fff;display:grid;place-items:center"><span style="width:34px;height:34px;display:block">${IC.check}</span></span>Approved</div>`); s.el.appendChild(s.badge); }
+  const tc = s.tap[3]; s.badge.style.transform = `scale(${sp(lt, tc + .08, 14, .5)})`;
+}
+
+// ---------- build one reel ----------
+let R = null;
+function toLocal(v, t0) { if (v && typeof v === 'object' && 'abs' in v) return v.abs - t0; if (Array.isArray(v)) return v.map(x => toLocal(x, t0)); return v; }
+function fromSpec(sp) {
+  const conv = (v, T) => { if (Array.isArray(v)) return v.map((x) => conv(x, T)); if (v && typeof v === 'object') { if (Array.isArray(v.$t)) return T(v.$t[0], v.$t[1] || 0); const o = {}; for (const k in v) o[k] = conv(v[k], T); return o; } return v; };
+  return { lines: [0, sp.lines.length], scenes: (T) => conv(sp.scenes, T) };
+}
+function setup(id) {
+  const def = id === 'spec' ? fromSpec(window.SPEC) : REELS[id], [a, b] = def.lines, LEAD = .45, GAP = .22, TAIL = 2.4;
+  const L = []; let t = LEAD;
+  for (let i = a; i < b; i++) { L.push([t, LINES[i][1], LINES[i][0], TEXT[i]]); t += LINES[i][1] + GAP; }
+  const speechEnd = t - GAP, dur = speechEnd + TAIL;
+  const T = (k, f = 0) => ({ abs: L[k][0] + f * L[k][1] });
+  const sc = def.scenes(T);
+  sc.forEach((s, i) => { s.t0 = s.after ? speechEnd + .1 : (i === 0 ? 0 : L[s.ln][0] - .15); });
+  sc.forEach((s, i) => { s.t1 = i < sc.length - 1 ? sc[i + 1].t0 : dur; });
+  sc.forEach((s) => {
+    for (const k of Object.keys(s)) if (!['t0', 't1', 'el'].includes(k)) s[k] = toLocal(s[k], s.t0);
+    if (s.times) s.at = s.times;
+    s.el = document.createElement('div'); s.el.className = 'sc'; stage.appendChild(s.el); K[s.kind].build(s);
+  });
+  stage.insertAdjacentHTML('beforeend', '<div id="flood"></div><div id="cap"><div></div></div><div id="ring"></div><div id="cursor">' + CURSOR + '</div>');
+  CUR = { c: document.getElementById('cursor'), r: document.getElementById('ring') };
+  R = { id, L, sc, dur, speechEnd };
+  window.DUR = dur; window.VO = L.map(x => [x[0], x[2], x[1]]);
+}
+
+const FG = .3, FC = .36;
+function seek(t) {
+  const { sc, L } = R;
+  CUR.c.style.visibility = 'hidden'; CUR.r.style.visibility = 'hidden';
+  let cur = 0; for (let i = 0; i < sc.length; i++) if (t >= sc[i].t0) cur = i;
+  sc.forEach((s, i) => { s.el.style.visibility = i === cur ? 'visible' : 'hidden'; });
+  K[sc[cur].kind].draw(sc[cur], t - sc[cur].t0);
+  // flood at boundaries
+  const fl = document.getElementById('flood'); fl.style.visibility = 'hidden';
+  for (let i = 1; i < sc.length; i++) {
+    const b = sc[i].t0; if (t < b - FG || t > b + FC) continue;
+    const from = sc[i - 1].focus, to = sc[i].focus, Rm = 2300;
+    let r, c; if (t < b) { r = Rm * eio(prog(t, b - FG, b)); c = from; } else { r = Rm * (1 - eio(prog(t, b, b + FC))); c = to; }
+    const col = i % 2 ? '#dfe2e8' : '#060b19';
+    fl.style.visibility = 'visible'; fl.style.background = col; fl.style.left = (c[0] - r) + 'px'; fl.style.top = (c[1] - r) + 'px'; fl.style.width = fl.style.height = 2 * r + 'px';
+    if (t >= b) CUR.c.style.visibility = 'hidden';
+  }
+  // captions: words light up as they're spoken
+  const cap = document.querySelector('#cap div'); let k = -1;
+  for (let i = 0; i < L.length; i++) if (t >= L[i][0] - .05 && t <= L[i][0] + L[i][1] + .12) k = i;
+  if (k < 0) { cap.parentElement.style.visibility = 'hidden'; }
+  else {
+    cap.parentElement.style.visibility = 'visible';
+    const words = L[k][3].split(' '), p = clamp((t - L[k][0]) / L[k][1], 0, 1), n = Math.ceil(p * words.length * 1.08);
+    cap.innerHTML = words.map((w, i) => i < n ? `<b>${w}</b>` : `<u>${w}</u>`).join(' ');
+    cap.parentElement.style.transform = `translateY(${(1 - sp(t, L[k][0] - .05, 16, .7)) * 30}px)`;
+  }
+}
+window.seek = seek;
+const RID = new URLSearchParams(location.search).get('r') || 'r1';
+document.fonts.load('800 100px "Archivo Cond"').then(() => document.fonts.load('600 60px Inter')).then(() => {
+  setup(RID); seek(0);
+  return Promise.all([...document.images].map(i => i.decode().catch(() => 0)));
+}).then(() => { window.READY = true; });

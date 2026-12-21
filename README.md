@@ -1,0 +1,21 @@
+# Brass Awning dashboard
+
+Private dashboard for Brass Awning at **dashboard.brassawning.com** (GitHub Pages, static).
+
+| Page | What it does |
+| --- | --- |
+| Overview | Visits, calls due, unread mail, scheduled posts |
+| Mail | Resend inboxes (hello@brassawning.com and others): read, reply, compose, AI drafts |
+| Calls & leads | The lead list: tap to call, log the outcome, automatic follow-up dates, AI call scripts |
+| Website visits | brassawning.com traffic from `t.js` (no cookies) |
+| Site builder | Claude writes a website + owner dashboard from a brief and photos; download a zip or push to a new GitHub repo with Pages on |
+| Studio | Photo posts, carousels and Reels from a prompt, in the brand; post or schedule to Instagram and LinkedIn through Zernio |
+| Schedule | Everything queued in Zernio |
+| Engines | GitHub repos that render videos (built-in engine, Remotion, …) |
+| Settings | API keys (stored server-side in `ba_keys`, never sent to the browser) |
+
+## How it fits together
+
+- **Front end:** `index.html`, `css/app.css`, `js/core.js`, `js/pages/*.js`. No build step.
+- **Back end:** Supabase project `techbydave-dashboard`. Tables `ba_*` and `wc_leads`, bucket `ba-media`, edge functions in `supabase/functions/` (`ba` for everything signed-in, `ba-track` for the public visit beacon). Access is limited to `public.is_admin()`.
+- **Video renders:** `.github/workflows/render.yml` runs on GitHub Actions. The built-in engine is `engine/` (spec-driven Reels, Edge neural voice). The finished file is uploaded with a one-time signed link, so the workflow stores no secrets.
