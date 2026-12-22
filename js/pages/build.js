@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=10';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=11';
 import { renderSite, renderDash, PALETTES, FONTS, normalise } from '../site/kit.js?v=1';
 
 // The AI writes words and picks from the kit's options. It never writes layout code and never invents facts.
