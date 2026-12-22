@@ -1,4 +1,4 @@
-import { sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=19';
+import { sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=20';
 
 const STAGES = [['new', 'Not called'], ['called', 'Called'], ['callback', 'Call back'], ['interested', 'Interested'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['live', 'Live client'], ['lost', 'Not interested']];
 const stageName = (s) => (STAGES.find((x) => x[0] === s) ?? [s, s])[1];

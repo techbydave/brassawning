@@ -1,4 +1,4 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=19';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=20';
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 // This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).
@@ -15,7 +15,7 @@ export async function render(v) {
     <div class="card"><div class="list" id="threads"><div class="empty"><span class="spin"></span></div></div></div>`;
   try { S.inboxes = mine((await api('mail', 'inboxes')).inboxes); }
   catch (e) { $('#threads').innerHTML = setupNote(e); return; }
-  if (!S.inboxes.length) { $('#threads').innerHTML = '<div class="empty">No Brass Awning inboxes yet.</div>'; return; }
+  if (!S.inboxes.length) { $('#ib').hidden = true; $('#threads').innerHTML = '<div class="empty">The Resend key saved here belongs to an account with no @brassawning.com inboxes. In the Brass Awning Resend account, make a Full access API key and paste it in <a href="#/settings">Settings</a> under Resend.</div>'; return; }
   S.inbox = S.inboxes.some((i) => i.id === S.inbox) ? S.inbox : pick(S.inboxes).id;
   $('#ib').innerHTML = S.inboxes.map((i) => `<option value="${esc(i.id)}" ${i.id === S.inbox ? 'selected' : ''}>${esc(ibAddr(i))}</option>`).join('');
   $('#ib').onchange = (e) => { S.inbox = e.target.value; load(); };
