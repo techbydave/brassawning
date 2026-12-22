@@ -143,6 +143,13 @@ input.in:focus,select.in:focus,textarea.in:focus{border-color:var(--n600);box-sh
 .item .t{font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .s{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .grow{flex:1;min-width:0}
+.trash{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;min-width:32px;padding:0 8px;border:0;border-radius:999px;background:none;color:var(--s500);cursor:pointer;transition:background .2s,color .2s}
+.trash svg{width:17px;height:17px;flex:none}
+.trash span{display:none;font-size:12.5px;font-weight:600}
+.trash:hover{background:rgba(180,35,26,.08);color:var(--danger)}
+.trash.armed{background:var(--danger);color:#fff;padding:0 12px 0 10px}
+.trash.armed span{display:inline}
+.trash:disabled{opacity:.5;cursor:progress}
 .clickable{cursor:pointer;border-radius:12px;transition:background .2s}
 .clickable:hover{background:rgba(10,17,36,.04)}
 .empty{padding:28px 10px;text-align:center;color:var(--muted)}

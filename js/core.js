@@ -61,6 +61,27 @@ export async function upload(path, blob, type) {
   return sb.storage.from('ba-media').getPublicUrl(path).data.publicUrl;
 }
 
+// ---------- trash: first tap arms ("Delete?"), second tap confirms ----------
+export const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+export const trashBtn = (id, label) => `<button type="button" class="trash" data-del="${id}" aria-label="Delete ${esc(label)}">${TRASH}<span>Delete?</span></button>`;
+export function armed(btn) {
+  if (btn.classList.contains('armed')) return true;
+  document.querySelectorAll('.trash.armed').forEach((b) => b.classList.remove('armed'));
+  btn.classList.add('armed'); clearTimeout(btn._t); btn._t = setTimeout(() => btn.classList.remove('armed'), 3500);
+  return false;
+}
+// Removes files from the ba-media bucket, given their public links (others are ignored).
+export async function removeFiles(urls) {
+  const paths = [...new Set((urls ?? []).flat().filter(Boolean).map((u) => String(u).split('/object/public/ba-media/')[1]).filter(Boolean).map((x) => decodeURIComponent(x.split('?')[0])))];
+  if (paths.length) await sb.storage.from('ba-media').remove(paths);
+  return paths.length;
+}
+export async function removeFolder(prefix) {
+  const { data } = await sb.storage.from('ba-media').list(prefix, { limit: 100 });
+  const paths = (data ?? []).filter((f) => f.id).map((f) => `${prefix}/${f.name}`);
+  if (paths.length) await sb.storage.from('ba-media').remove(paths);
+}
+
 export function drawer(html, onMount) {
   const bg = document.createElement('div'); bg.className = 'drawer-bg';
   bg.innerHTML = `<div class="drawer" role="dialog" aria-modal="true"><button class="x" aria-label="Close">×</button>${html}</div>`;
@@ -121,7 +142,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=3`);
+    const mod = await import(`./pages/${known}.js?v=4`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });

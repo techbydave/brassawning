@@ -1,4 +1,4 @@
-import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $ } from '../core.js?v=4';
+import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=5';
 
 const SITE_SYSTEM = `You are the design lead of Brass Awning, a web studio known for distinctive, conversion-focused small-business websites. You write one complete, production-ready website as a single HTML file.
 
@@ -54,8 +54,19 @@ export async function render(v) {
 
 async function past() {
   const { data } = await sb.from('ba_sites').select('id,name,status,repo,created_at').order('created_at', { ascending: false }).limit(12);
-  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' ? 'ok' : ''}">${esc(s.status)}</span></div>`).join('') || '<div class="small muted">Nothing yet.</div>';
-  $('#past').onclick = async (e) => { const it = e.target.closest('[data-id]'); if (!it) return; const { data: s } = await sb.from('ba_sites').select('*').eq('id', it.dataset.id).single(); cur = s; show(); };
+  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' ? 'ok' : ''}">${esc(s.status)}</span>${trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
+  $('#past').onclick = async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation(); if (!armed(del)) return;
+      del.disabled = true;
+      await removeFolder(`sites/${del.dataset.del}`); // photos uploaded for this build (a pushed GitHub repo is left alone)
+      const { error } = await sb.from('ba_sites').delete().eq('id', del.dataset.del);
+      if (error) { del.disabled = false; return toast(error.message, true); }
+      if (cur?.id === del.dataset.del) { cur = null; $('#out').innerHTML = `<div class="card"><div class="empty" style="padding:80px 10px">Your site appears here as it's written.</div></div>`; }
+      toast('Deleted.'); return past();
+    }
+    const it = e.target.closest('[data-id]'); if (!it) return; const { data: s } = await sb.from('ba_sites').select('*').eq('id', it.dataset.id).single(); cur = s; show(); };
 }
 
 async function resize(file) {

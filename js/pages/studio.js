@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$ } from '../core.js?v=4';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$, trashBtn, armed, removeFiles } from '../core.js?v=5';
 
 const BRAND = `Brand: Brass Awning (brassawning.com, Instagram @brassawning). Dave, 19, Toronto, builds websites, online booking, Google Business Profiles, professional email, flyers and launch Reels for small businesses, by himself, start to finish. Fixed prices: Starter Website $349 one-time (up to 5 pages, Google profile, about 7 days); Business Online $899 one-time (up to 8 pages, booking + dashboard, professional email, flyers, about 14 days); Care Plan $39/month (hosting, small updates, monthly Google report, cancel any time). Half to start, half when happy; the client owns everything. Free 15-minute call. Real clients: Afro Continental (restaurant), RON Counselling (counselling practice), TechByDave (tech publication). Voice: plain, specific, friendly, Canadian spelling, no hype, never invent facts, numbers or testimonials.`;
 
@@ -62,8 +62,23 @@ export async function render(v) {
 
 async function recent() {
   const { data } = await sb.from('ba_media').select('id,kind,prompt,status,urls,created_at').order('created_at', { ascending: false }).limit(10);
-  $('#recent').innerHTML = (data ?? []).map((m) => `<div class="item clickable" data-id="${m.id}" role="button" tabindex="0"><span class="chip">${m.kind}</span><div class="grow"><div class="t">${esc((m.prompt ?? '').slice(0, 60))}</div><div class="s">${ago(m.created_at)}</div></div><span class="chip ${m.status === 'posted' || m.status === 'scheduled' ? 'ok' : m.status === 'failed' ? 'bad' : ''}">${esc(m.status)}</span></div>`).join('') || '<div class="small muted">Nothing yet.</div>';
+  $('#recent').innerHTML = (data ?? []).map((m) => `<div class="item clickable" data-id="${m.id}" role="button" tabindex="0"><span class="chip">${m.kind}</span><div class="grow"><div class="t">${esc((m.prompt ?? '').slice(0, 60))}</div><div class="s">${ago(m.created_at)}</div></div><span class="chip ${m.status === 'posted' || m.status === 'scheduled' ? 'ok' : m.status === 'failed' ? 'bad' : ''}">${esc(m.status)}</span>${trashBtn(m.id, m.kind + ' ' + (m.prompt ?? '').slice(0, 30))}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
   $('#recent').onclick = async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation(); if (!armed(del)) return;
+      del.disabled = true;
+      const { data: m } = await sb.from('ba_media').select('*').eq('id', del.dataset.del).single();
+      // a scheduled post still needs its files on the day it goes out, so only the dashboard entry goes
+      if (m && m.status !== 'scheduled') {
+        const sp = m.spec ?? {}, base = 'https://cumnaymqcdhfsnklcsbx.supabase.co/storage/v1/object/public/ba-media/';
+        await removeFiles([m.urls, sp.photos, sp.cover, m.job ? [base + `reels/${m.job}.mp4`, base + `reels/${m.job}-cover.jpg`] : []]);
+      }
+      const { error } = await sb.from('ba_media').delete().eq('id', del.dataset.del);
+      if (error) { del.disabled = false; return toast(error.message, true); }
+      if (S?.row?.id === del.dataset.del) { S = {}; $('#stage').innerHTML = `<div class="card"><div class="empty" style="padding:80px 10px">Your ${mode === 'reel' ? 'Reel' : 'post'} appears here.</div></div>`; }
+      toast(m?.status === 'scheduled' ? 'Removed from the list. The scheduled post still goes out.' : 'Deleted.'); return recent();
+    }
     const it = e.target.closest('[data-id]'); if (!it) return;
     const { data: m } = await sb.from('ba_media').select('*').eq('id', it.dataset.id).single();
     S = { row: m, ...(m.spec ?? {}), urls: m.urls };
