@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=17';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=18';
 import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=4';
 
 // The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
@@ -167,7 +167,7 @@ async function importLinks() {
   busy(b, false);
   fillFromImport();
   $('#imp-out').innerHTML = `<div class="list" style="margin-top:12px">${rows.map((x) => x.ok
-    ? `<div class="item"><span class="chip ${x.r.note ? 'warn' : 'ok'}">${esc(SRC[x.r.source] ?? 'Link')}</span><div class="grow"><div class="t">${esc(x.r.name || 'Found')}</div><div class="s" style="white-space:normal">${esc([x.r.counts?.items ? `${x.r.counts.items} menu items` : '', x.r.counts?.photos ? `${x.r.counts.photos} photos` : '', x.r.hours?.length ? 'hours' : '', x.r.phone ? 'phone' : '', x.r.rating ? `${x.r.rating}★` : ''].filter(Boolean).join(' · ') || '')}${x.r.note ? `<br>${esc(x.r.note)}` : ''}</div></div></div>`
+    ? `<div class="item"><span class="chip ${x.r.note ? 'warn' : 'ok'}">${esc(SRC[x.r.source] ?? 'Link')}</span><div class="grow"><div class="t">${esc(x.r.name || 'Found')}</div><div class="s" style="white-space:normal">${esc([x.r.counts?.items ? `${x.r.counts.items} ${industry === 'restaurant' ? 'menu items' : 'services'}` : '', x.r.counts?.photos ? `${x.r.counts.photos} photos` : '', x.r.hours?.length ? 'hours' : '', x.r.phone ? 'phone' : '', x.r.rating ? `${x.r.rating}★` : ''].filter(Boolean).join(' · ') || '')}${x.r.note ? `<br>${esc(x.r.note)}` : ''}</div></div></div>`
     : `<div class="item"><span class="chip bad">Failed</span><div class="grow"><div class="t">${esc(x.url)}</div><div class="s" style="white-space:normal">${esc(x.msg)}</div></div></div>`).join('')}
     ${imp.photos.length || imp.menu.length ? `<p class="small muted" style="margin:10px 0 0">Imported photos are from their own listing. Check the owner is happy for them to be used on the site.</p>` : ''}</div>`;
 }
@@ -184,9 +184,10 @@ function fillFromImport() {
   const set = (id, v) => { const el = $('#b-' + id); if (el && v && !el.value.trim()) el.value = v; };
   set('name', String(imp.name ?? '').replace(/\s*\([^)]*\d[^)]*\)\s*$/, '')); set('type', imp.cuisine); set('city', imp.city); set('phone', imp.phone); set('address', imp.address);
   set('hours', (imp.hours ?? []).join('\n'));
-  const links = Object.entries(imp.links).filter(([k]) => k !== 'web').map(([, u]) => u);
+  const bk = $('#x-booklink'); if (bk && imp.links?.booking && !bk.value.trim()) bk.value = imp.links.booking;
+  const links = Object.entries(imp.links).filter(([k]) => k !== 'web' && k !== 'booking').map(([, u]) => u);
   if (links.length) { const el = $('#b-links'); el.value = [...new Set([...el.value.split('\n').filter(Boolean), ...links])].join('\n'); }
-  if (imp.menu.length) $('#menu-hint').textContent = `${imp.menu.reduce((n, s) => n + s.items.length, 0)} items imported with prices${imp.menu.some((s) => s.items.some((i) => i.image)) ? ' and photos' : ''}. Add anything extra here.`;
+  if (imp.menu.length) $('#menu-hint').textContent = `${imp.menu.reduce((n, s) => n + s.items.length, 0)} ${industry === 'restaurant' ? 'menu items' : 'services'} imported with prices${imp.menu.some((s) => s.items.some((i) => i.image)) ? ' and photos' : ''}. Add anything extra here.`;
 }
 
 // ---------- build ----------

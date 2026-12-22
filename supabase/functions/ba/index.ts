@@ -291,7 +291,12 @@ async function googlePlace(url: string) {
   const at = final.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? final.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
   const geo = at ? { lat: Number(at[1]), lng: Number(at[2]) } : null;
   const k = await key("google_places");
-  if (!k) return { source: "google", name, geo, note: name ? "Took the name and location from the Google link. Add a Google Places key in Settings to also bring in the address, phone, hours and rating." : "Couldn't read this Google link. Add a Google Places key in Settings, or paste the full google.com/maps link." };
+  if (!k) {
+    // No Places key: look the business up with Google Search through the free Gemini key instead.
+    const found = name ? await groundedLookup(name, final, geo).catch(() => null) : null;
+    if (found) return found;
+    return { source: "google", name, geo, note: name ? "Took the name and location from the Google link. Google Search through Gemini didn't answer just now, so press Import again in a minute, or add a Google Places key in Settings." : "Couldn't read this Google link. Paste the full google.com/maps link." };
+  }
   if (!name) return { source: "google", note: "Couldn't find the business name in that Google link. Paste the full google.com/maps/place/… link." };
   const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST", signal: AbortSignal.timeout(15000),
@@ -305,6 +310,46 @@ async function googlePlace(url: string) {
   return { source: "google", name: pl.displayName?.text ?? name, cuisine: pl.primaryTypeDisplayName?.text ?? "", address: pl.formattedAddress ?? "", city, phone: pl.nationalPhoneNumber ?? "",
     hours: pl.regularOpeningHours?.weekdayDescriptions ?? [], rating: pl.rating ?? null, reviews: pl.userRatingCount ?? null, website: pl.websiteUri ?? "", maps: pl.googleMapsUri ?? url,
     geo: pl.location ? { lat: pl.location.latitude, lng: pl.location.longitude } : geo };
+}
+// Finds a business's public Google listing details with Gemini + Google Search grounding (free tier). Only
+// accepted when the answer is grounded in search results; anything not found comes back empty, never guessed.
+async function groundedLookup(name: string, url: string, geo: { lat: number; lng: number } | null) {
+  const k = await key("gemini"); if (!k) return null;
+  const prompt = `Look up this exact business with Google Search: "${name}"${geo ? ` (near latitude ${geo.lat}, longitude ${geo.lng})` : ""}. Its Google link: ${url}
+Return ONLY one JSON object:
+{"name":"","category":"what the business is, like Barbershop or Jamaican restaurant","address":"full street address","city":"","phone":"","website":"their own website, not a directory","hours":["Monday: 9am–7pm","Tuesday: …","…","Sunday: Closed"],"rating":null,"reviews":null,"services":[{"section":"","name":"","price":"number only","duration":""}],"instagram":"","booking":"their online booking page if they have one"}
+Rules: only facts shown in the search results for this exact business and location. Services and prices only from their own website, booking page or Google listing. Use "" or [] or null for anything you did not find. Never guess or fill in typical prices or hours.`;
+  const t0 = Date.now();
+  for (const model of ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]) {
+    const left = 95000 - (Date.now() - t0); if (left < 12000) break;
+    let r: Response;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(Math.min(left, 50000)), headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.1, maxOutputTokens: 3000 } }) });
+    } catch { continue; }
+    if (!r.ok) { await r.body?.cancel(); if ([429, 500, 503, 404].includes(r.status)) continue; return null; }
+    const d = await r.json(), c = d.candidates?.[0];
+    if (!(c?.groundingMetadata?.groundingChunks?.length)) continue; // not backed by search results: don't trust it
+    const text = (c.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
+    let j: any; try { j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch { continue; }
+    const str = (v: unknown) => clean(typeof v === "string" ? v : "");
+    const hours = (Array.isArray(j.hours) ? j.hours : []).map(str).filter((h: string) => /^(mon|tue|wed|thu|fri|sat|sun)/i.test(h)).slice(0, 7);
+    const svc = (Array.isArray(j.services) ? j.services : []).filter((x: any) => x && str(x.name)).slice(0, 80);
+    const sections: Record<string, any[]> = {};
+    for (const x of svc) { const sec = str(x.section) || "Services"; (sections[sec] ??= []).push({ name: str(x.name), price: String(x.price ?? "").replace(/[^0-9.]/g, ""), duration: str(x.duration), desc: "" }); }
+    const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+    const links: Record<string, string> = {};
+    const http = (v: unknown) => /^https?:\/\//.test(str(v)) ? str(v) : "";
+    if (http(j.instagram)) links.instagram = http(j.instagram); else if (/^@?[A-Za-z0-9._]{2,30}$/.test(str(j.instagram))) links.instagram = `https://instagram.com/${str(j.instagram).replace(/^@/, "")}`;
+    if (http(j.booking)) links.booking = http(j.booking);
+    if (http(j.website)) links.website = http(j.website);
+    const menu = Object.entries(sections).map(([section, items]) => ({ section, items }));
+    return { source: "google", name: str(j.name) || name, cuisine: str(j.category), address: str(j.address), city: str(j.city), phone: phoneFmt(str(j.phone)),
+      hours, rating: num(j.rating), reviews: num(j.reviews), website: links.website ?? "", maps: url, geo, menu, photos: [], links,
+      counts: { items: menu.reduce((n, sct) => n + sct.items.length, 0), photos: 0 },
+      note: "Found with Google Search through your free Gemini key. Check the details before you publish." };
+  }
+  return null;
 }
 async function importLink(p: any) {
   let url: URL; try { url = new URL(String(p.url ?? "").trim()); } catch { throw new Bad("Paste a full link that starts with https://"); }
