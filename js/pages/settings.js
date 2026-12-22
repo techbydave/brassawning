@@ -1,10 +1,11 @@
-import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=18';
+import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=19';
 
 const KEYS = [
   ['gemini', 'Google Gemini (free)', 'Writes websites, posts, Reel scripts and replies. Free tier from Google AI Studio, no card needed.', 'https://aistudio.google.com/apikey', 'AIza…'],
   ['nvidia', 'NVIDIA Nemotron (free)', 'Nemotron 3 Ultra from build.nvidia.com. Used when Gemini is busy.', 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b', 'nvapi-…'],
   ['openrouter', 'OpenRouter (free models)', 'One key for many free models (50 requests a day free). The last backup.', 'https://openrouter.ai/settings/keys', 'sk-or-…'],
   ['google_places', 'Google Places (optional)', 'Lets the site builder read address, phone, hours and rating from a Google Business Profile link. Needs a Google Cloud project with billing on; the monthly free allowance covers normal use.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'AIza…'],
+  ['serpapi', 'SerpApi (free, for Google links)', 'Reads address, phone, hours, rating and website from a Google Maps or Google Business link. Free plan: 250 lookups a month, no card needed.', 'https://serpapi.com/manage-api-key', 'Paste your API key'],
   ['zernio', 'Zernio (Brass Awning workspace)', 'Posts and schedules to @brassawning on Instagram and to LinkedIn. Use a key from the Zernio account that has Brass Awning connected.', 'https://zernio.com/dashboard/api-keys', 'sk_…'],
   ['github', 'GitHub token', 'Creates repos for the sites you build and starts video renders. Fine-grained token with Contents, Administration, Pages and Actions set to Read and write.', 'https://github.com/settings/personal-access-tokens/new', 'github_pat_…'],
   ['resend', 'Resend (full access key)', 'Reads and sends your email. Already set for your other dashboard; only change it if mail stops working.', 'https://resend.com/api-keys', 're_…'],

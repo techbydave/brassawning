@@ -8,7 +8,7 @@ const ORIGINS = (Deno.env.get("BA_ORIGINS") ??
 const SB = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ZERNIO = "https://zernio.com/api/v1", RESEND = "https://api.resend.com", GH = "https://api.github.com";
 const RENDER_REPO = "techbydave/brassawning";
-const KEY_NAMES = ["gemini", "groq", "nvidia", "openrouter", "google_places", "zernio", "github", "resend", "elevenlabs"];
+const KEY_NAMES = ["gemini", "groq", "nvidia", "openrouter", "google_places", "serpapi", "zernio", "github", "resend", "elevenlabs"];
 
 class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const cors = (req: Request) => {
@@ -19,7 +19,7 @@ const json = (b: unknown, s: number, h: Record<string, string>) => new Response(
 const rest = (path: string, init: RequestInit = {}) => fetch(`${SB}/rest/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
 // ---------- keys: Settings first, then project secrets ----------
-const ENV: Record<string, string[]> = { gemini: ["GEMINI_API_KEY"], groq: ["GROQ_API_KEY"], nvidia: ["NVIDIA_API_KEY"], openrouter: ["OPENROUTER_API_KEY"], google_places: ["GOOGLE_PLACES_API_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
+const ENV: Record<string, string[]> = { gemini: ["GEMINI_API_KEY"], groq: ["GROQ_API_KEY"], nvidia: ["NVIDIA_API_KEY"], openrouter: ["OPENROUTER_API_KEY"], google_places: ["GOOGLE_PLACES_API_KEY"], serpapi: ["SERPAPI_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
 let keyCache: Record<string, string> | null = null;
 async function key(name: string) {
   if (!keyCache) {
@@ -293,9 +293,11 @@ async function googlePlace(url: string) {
   const k = await key("google_places");
   if (!k) {
     // No Places key: look the business up with Google Search through the free Gemini key instead.
-    const found = name ? await freeLookup(name, final, geo).catch(() => null) : null;
+    if (!name) return { source: "google", note: "Couldn't read this Google link. Paste the full google.com/maps link." };
+    const reasons: string[] = [];
+    const found = await freeLookup(name, final, geo, reasons).catch((e) => { reasons.push(String(e)); return null; });
     if (found) return found;
-    return { source: "google", name, geo, note: name ? "Took the name from the Google link, but the free lookups (Google Search through Gemini, OpenStreetMap) didn't find more just now. Press Import again in a minute, or type the details in." : "Couldn't read this Google link. Paste the full google.com/maps link." };
+    return { source: "google", name, geo, note: `Took the name from the Google link, but couldn't find the rest for free (${reasons.join("; ") || "no match"}). Add a free SerpApi key in Settings to read Google's own listing, or type the details in.` };
   }
   if (!name) return { source: "google", note: "Couldn't find the business name in that Google link. Paste the full google.com/maps/place/… link." };
   const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
@@ -313,8 +315,8 @@ async function googlePlace(url: string) {
 }
 // Finds a business's public Google listing details with Gemini + Google Search grounding (free tier). Only
 // accepted when the answer is grounded in search results; anything not found comes back empty, never guessed.
-async function groundedLookup(name: string, url: string, geo: { lat: number; lng: number } | null) {
-  const k = await key("gemini"); if (!k) return null;
+async function groundedLookup(name: string, url: string, geo: { lat: number; lng: number } | null, why: string[] = []) {
+  const k = await key("gemini"); if (!k) { why.push("Gemini: no key"); return null; }
   const prompt = `Look up this exact business with Google Search: "${name}"${geo ? ` (near latitude ${geo.lat}, longitude ${geo.lng})` : ""}. Its Google link: ${url}
 Return ONLY one JSON object:
 {"name":"","category":"what the business is, like Barbershop or Jamaican restaurant","address":"full street address","city":"","phone":"","website":"their own website, not a directory","hours":["Monday: 9am–7pm","Tuesday: …","…","Sunday: Closed"],"rating":null,"reviews":null,"services":[{"section":"","name":"","price":"number only","duration":""}],"instagram":"","booking":"their online booking page if they have one"}
@@ -328,10 +330,10 @@ Rules: only facts shown in the search results for this exact business and locati
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(Math.min(left, 45000)), headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.1, maxOutputTokens: 3000 } }) });
-    } catch { continue; }
-    if (!r.ok) { await r.body?.cancel(); if ([429, 500, 503, 404].includes(r.status)) continue; return null; }
+    } catch { why.push(`${model}: too slow`); continue; }
+    if (!r.ok) { const t = (await r.text()).slice(0, 300); why.push(`${model}: ${r.status === 429 ? (/limit: 0|free_tier/i.test(t) ? "Google Search isn't in your key's free tier" : "free limit reached for today") : `error ${r.status}`}`); console.log("grounding", model, r.status, t); if ([429, 500, 503, 404].includes(r.status)) continue; return null; }
     const d = await r.json(), c = d.candidates?.[0];
-    if (!(c?.groundingMetadata?.groundingChunks?.length)) continue; // not backed by search results: don't trust it
+    if (!(c?.groundingMetadata?.groundingChunks?.length)) { why.push(`${model}: no search results`); continue; } // not backed by search results: don't trust it
     const text = (c.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
     let j: any; try { j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch { continue; }
     const str = (v: unknown) => clean(typeof v === "string" ? v : "");
@@ -386,11 +388,33 @@ async function osmLookup(name: string, geo: { lat: number; lng: number } | null)
     phone: phoneFmt(clean(e.phone ?? e["contact:phone"] ?? "")), hours: e.opening_hours ? osmHours(String(e.opening_hours)) : [], website: clean(e.website ?? e["contact:website"] ?? ""),
     instagram: insta ? (/^https?:/.test(insta) ? insta : `https://instagram.com/${insta.replace(/^@/, "")}`) : "", geo: x.lat ? { lat: Number(x.lat), lng: Number(x.lon) } : geo };
 }
+// SerpApi's Google Maps search (free plan: 250 searches a month, no card): Google's own listing details.
+async function serpLookup(name: string, url: string, geo: { lat: number; lng: number } | null, why: string[]) {
+  const k = await key("serpapi"); if (!k) return null;
+  const q = new URLSearchParams({ engine: "google_maps", type: "search", q: name, hl: "en", api_key: k });
+  if (geo) q.set("ll", `@${geo.lat},${geo.lng},15z`);
+  const r = await fetch(`https://serpapi.com/search.json?${q}`, { signal: AbortSignal.timeout(30000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) { why.push(`SerpApi: ${String(d.error ?? r.status).slice(0, 100)}`); return null; }
+  const pl = d.place_results ?? (d.local_results ?? [])[0];
+  if (!pl?.title) { why.push("SerpApi: Google Maps had no match"); return null; }
+  const oh = pl.operating_hours ?? Object.assign({}, ...(Array.isArray(pl.hours) ? pl.hours : []));
+  const hours = DAYS.filter((dname) => oh?.[dname.toLowerCase()]).map((dname) => `${dname}: ${String(oh[dname.toLowerCase()]).replace(/\u202f/g, " ")}`);
+  const parts = String(pl.address ?? "").split(",").map((x: string) => x.trim());
+  const prov = parts.findIndex((x: string) => /^[A-Z]{2}(\s|$)/.test(x)); // "Toronto, ON M5V 1A1, Canada"
+  const city = prov > 0 ? parts[prov - 1] : "";
+  return { source: "google", name: clean(pl.title), cuisine: clean(Array.isArray(pl.type) ? pl.type[0] : pl.type), address: clean(pl.address), city, phone: phoneFmt(clean(pl.phone)),
+    hours, rating: pl.rating ?? null, reviews: pl.reviews ?? null, website: clean(pl.website), maps: url,
+    geo: pl.gps_coordinates ? { lat: pl.gps_coordinates.latitude, lng: pl.gps_coordinates.longitude } : geo, menu: [], photos: [], links: {} };
+}
 // Free lookup when there's no Google Places key: Gemini 2.5 + Google Search (free tier) and OpenStreetMap side by side,
 // then the business's own website for a price list if neither found one.
-async function freeLookup(name: string, url: string, geo: { lat: number; lng: number } | null) {
+async function freeLookup(name: string, url: string, geo: { lat: number; lng: number } | null, why: string[] = []) {
   const t0 = Date.now();
-  const [g, o0] = await Promise.all([groundedLookup(name, url, geo).catch(() => null), osmLookup(name, geo).catch(() => null)]);
+  const sp = await serpLookup(name, url, geo, why).catch((e) => { why.push(`SerpApi ${String(e).slice(0, 80)}`); return null; });
+  if (sp) return await withWebsitePrices(sp, t0, "Google's listing (SerpApi free plan)");
+  const [g, o0] = await Promise.all([groundedLookup(name, url, geo, why).catch(() => null), osmLookup(name, geo).catch(() => null)]);
+  if (!o0) why.push("OpenStreetMap: not listed");
   // without map coordinates a name-only OpenStreetMap match could be another shop with the same name elsewhere
   const o = o0 && (geo || !g?.city || !o0.city || o0.city.toLowerCase() === g.city.toLowerCase()) ? o0 : null;
   if (!g && !o) return null;
@@ -402,6 +426,14 @@ async function freeLookup(name: string, url: string, geo: { lat: number; lng: nu
     if (o.instagram && !out.links.instagram) out.links.instagram = o.instagram;
     if (out.website && !out.links.website) out.links.website = out.website;
   }
+  const used = [g && "Google Search (Gemini 2.5)", o && "OpenStreetMap"].filter(Boolean).join(", ");
+  return await withWebsitePrices(out, t0, used);
+}
+// If a lookup found the business's own website but no prices, read the site for a price list.
+async function withWebsitePrices(out: any, t0: number, used: string) {
+  out.menu ??= []; out.links ??= {};
+  if (out.website && !out.links.website) out.links.website = out.website;
+  const had = out.menu.length;
   if (!out.menu.length && out.website && isPublic(out.website) && Date.now() - t0 < 70000) {
     try {
       const page = await fetchPage(out.website); const text = page.html ? pageText(page.html).slice(0, 20000) : "";
@@ -415,7 +447,7 @@ async function freeLookup(name: string, url: string, geo: { lat: number; lng: nu
     } catch { /* keep what we have */ }
   }
   out.counts = { items: out.menu.reduce((n: number, s: any) => n + s.items.length, 0), photos: 0 };
-  out.note = `Found for free with ${[g && "Google Search (Gemini 2.5)", o && "OpenStreetMap", out.counts.items && !g?.menu?.length && "their website"].filter(Boolean).join(", ")}. Check the details before you publish.`;
+  out.note = `Found for free with ${used}${out.counts.items && !had ? ", plus prices from their website" : ""}. Check the details before you publish.`;
   return out;
 }
 async function importLink(p: any) {

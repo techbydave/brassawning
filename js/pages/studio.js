@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$, trashBtn, armed, removeFiles } from '../core.js?v=18';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$, trashBtn, armed, removeFiles } from '../core.js?v=19';
 
 const BRAND = `Brand: Brass Awning (brassawning.com, Instagram @brassawning). Dave, 19, Toronto, builds websites, online booking, Google Business Profiles, professional email, flyers and launch Reels for small businesses, by himself, start to finish. Fixed prices: Starter Website $349 one-time (up to 5 pages, Google profile, about 7 days); Business Online $899 one-time (up to 8 pages, booking + dashboard, professional email, flyers, about 14 days); Care Plan $39/month (hosting, small updates, monthly Google report, cancel any time). Half to start, half when happy; the client owns everything. Free 15-minute call. Real clients: Afro Continental (restaurant), RON Counselling (counselling practice), TechByDave (tech publication). Voice: plain, specific, friendly, Canadian spelling, no hype, never invent facts, numbers or testimonials.`;
 
