@@ -1,4 +1,4 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=6';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=7';
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 const addr = (x) => (typeof x === 'string' ? x : x?.email ?? x?.address ?? (Array.isArray(x) ? x.map(addr).join(', ') : '')) || '';

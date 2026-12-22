@@ -1,4 +1,4 @@
-import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=6';
+import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=7';
 
 const SITE_SYSTEM = `You are the design lead of Brass Awning, a web studio known for distinctive, conversion-focused small-business websites. You write one complete, production-ready website as a single HTML file.
 
@@ -67,7 +67,7 @@ export async function render(v) {
 
 async function past() {
   const { data } = await sb.from('ba_sites').select('id,name,status,repo,created_at').order('created_at', { ascending: false }).limit(12);
-  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' ? 'ok' : ''}">${esc(s.status)}</span>${trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
+  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' ? 'ok' : ''}">${esc(s.status === 'building' && Date.now() - Date.parse(s.created_at) < 15 * 60e3 ? 'building…' : s.status)}</span>${s.status === 'building' && Date.now() - Date.parse(s.created_at) < 15 * 60e3 ? '' : trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
   $('#past').onclick = async (e) => {
     const del = e.target.closest('[data-del]');
     if (del) {
