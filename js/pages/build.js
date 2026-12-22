@@ -1,5 +1,5 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=16';
-import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=3';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=17';
+import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=4';
 
 // The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
 // Each industry has its own template (layout, type, motion, signature moment) and its own content fields.

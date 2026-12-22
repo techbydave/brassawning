@@ -61,7 +61,8 @@ export function normalise(d, looks) {
   // and keep an add-on that delivery apps repeat in every section (like a sauce) only the first time.
   const seen = new Set();
   x.menu = (x.menu ?? []).map((s) => ({ section: tidy(s.section) || 'Services', note: s.note || '', items: (s.items ?? []).filter((i) => i?.name).map((i) => ({ ...i, name: tidy(i.name), desc: decode(i.desc) }))
-    .filter((i) => { const k = (i.name + '|' + String(i.price ?? '')).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }) })).filter((s) => s.items.length);
+    .filter((i) => { const k = (i.name + '|' + String(i.price ?? '')).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }) })).filter((s) => s.items.length)
+    .reduce((acc, s) => { const same = acc.find((t) => t.section.toLowerCase() === s.section.toLowerCase()); if (same) same.items.push(...s.items); else acc.push(s); return acc; }, []);
   x.photos = [...new Set((x.photos ?? []).filter(Boolean))];
   x.hours = Array.isArray(x.hours) && x.hours.length === 7 ? x.hours : null;
   x.links = x.links ?? {};

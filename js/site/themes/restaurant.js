@@ -2,7 +2,7 @@
 // big over it (or, with no photos, a printed-menu hero). Signature moment: on the menu, hovering a dish brings
 // its photo up beside the pointer. Hours, "open now" and order links sit right under the hero (UI/UX Pro Max:
 // location/hours prominent, menu display, appetizing imagery, food image reveal + menu hover).
-import { e, money, slug, tel, fmtT, ICON, allItems, photosOf, todayText, hoursTable, mapEmbed, mapsUrl, ratingLine, orderLinks, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js?v=2';
+import { e, money, slug, tel, fmtT, ICON, allItems, photosOf, todayText, hoursTable, mapEmbed, mapsUrl, ratingLine, orderLinks, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js?v=3';
 
 export const meta = { label: 'Restaurants', blurb: 'Menu-first, big food photography, order links and hours up top.' };
 

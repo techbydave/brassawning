@@ -2,7 +2,7 @@
 // before/after gallery, gentle 200-300ms transitions, no neon). Hero = an arched portrait photo with a "liquid
 // glass" Book button floating on it; on phones that glass button stays docked at the bottom. Signature moment:
 // a before/after slider (only when the owner says their first two photos are a before and after).
-import { e, money, tel, ICON, allItems, photosOf, todayText, hoursTable, mapEmbed, mapsUrl, ratingLine, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js?v=2';
+import { e, money, tel, ICON, allItems, photosOf, todayText, hoursTable, mapEmbed, mapsUrl, ratingLine, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js?v=3';
 
 export const meta = { label: 'Salons + barbers', blurb: 'Booking-first: service menu with prices, before/after slider, glass Book button.' };
 

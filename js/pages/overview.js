@@ -1,4 +1,4 @@
-import { sb, api, esc, header, today, fmtTime, ago, ARROW, badge } from '../core.js?v=16';
+import { sb, api, esc, header, today, fmtTime, ago, ARROW, badge } from '../core.js?v=17';
 
 export async function render(v) {
   const hour = new Date().getHours();
