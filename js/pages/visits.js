@@ -1,4 +1,4 @@
-import { sb, esc, header } from '../core.js?v=5';
+import { sb, esc, header } from '../core.js?v=6';
 
 let range = 30;
 export async function render(v) {

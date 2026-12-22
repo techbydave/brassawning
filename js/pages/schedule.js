@@ -1,4 +1,4 @@
-import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=5';
+import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=6';
 
 let status = 'scheduled';
 export async function render(v) {

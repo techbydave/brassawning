@@ -1,4 +1,4 @@
-import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=5';
+import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=6';
 
 const SITE_SYSTEM = `You are the design lead of Brass Awning, a web studio known for distinctive, conversion-focused small-business websites. You write one complete, production-ready website as a single HTML file.
 
@@ -22,6 +22,14 @@ const DASH_SYSTEM = `You build the owner's dashboard for a small-business websit
 - Use only the business facts given; no invented numbers beyond the marked examples.`;
 
 let cur = null; // { id, name, files, brief }
+// A made-up test business for trying the builder (phone uses the 555 range reserved for fiction).
+const EXAMPLE = {
+  name: 'Lalibela Cuisine', type: 'Ethiopian restaurant, dine-in, takeout and catering', city: 'Danforth, Toronto',
+  services: 'Doro wat (chicken stew, egg, injera) $18\nVeggie combo (5 lentil and vegetable dishes) $16\nKitfo (spiced minced beef) $20\nTibs (sautéed beef or lamb) $19\nShiro (chickpea stew) $14\nCoffee ceremony for 2–4 people $12\nCatering for 20+ guests, from $22 per person\nGroup bookings for 8 or more',
+  phone: '(416) 555-0142', email: 'hello@lalibelacuisine.ca', address: '1024 Danforth Ave, Toronto, ON',
+  hours: 'Mon–Sat 11am–10pm, Sun closed', domain: 'lalibelacuisine.ca',
+  style: 'Warm and family-run. Colours from woven injera baskets: deep red, saffron yellow, warm brown and cream. Big food photos, a clear menu with prices, a booking request form for large groups and a catering enquiry form.',
+};
 const W = { brief: {} };
 
 export async function render(v) {
@@ -29,6 +37,7 @@ export async function render(v) {
   <div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start" id="bwrap">
     <div class="card" id="form">
       <form class="grid" id="bf">
+        <div class="row" style="justify-content:space-between"><span class="small muted">New site</span><button type="button" class="btn ghost sm" id="ex">Fill example</button></div>
         <div class="field"><label for="b-name">Business name</label><input class="in" id="b-name" required placeholder="Lalibela Cuisine"></div>
         <div class="grid g2"><div class="field"><label for="b-type">What they do</label><input class="in" id="b-type" placeholder="Ethiopian restaurant"></div>
         <div class="field"><label for="b-city">City / area</label><input class="in" id="b-city" placeholder="Danforth, Toronto"></div></div>
@@ -49,6 +58,10 @@ export async function render(v) {
   </div>`;
   if (innerWidth < 1000) $('#bwrap').style.gridTemplateColumns = '1fr';
   $('#bf').onsubmit = (e) => { e.preventDefault(); build(); };
+  $('#ex').onclick = () => {
+    Object.entries(EXAMPLE).forEach(([k, val]) => { const el = $('#b-' + k); if (el) el.value = val; });
+    toast('Example filled in. Add photos if you like, then press Build.'); $('#go').focus();
+  };
   past();
 }
 
