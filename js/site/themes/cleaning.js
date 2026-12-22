@@ -1,7 +1,7 @@
 // Cleaning services: trust, clear prices and a fast quote (UI/UX Pro Max home services: contact up front,
 // certifications, price transparency, conversion + trust). Signature moment: a tile wall (drawn with css-doodle)
 // that a squeegee wipes clean when the page opens. Signature interaction: a 4-step quote builder.
-import { e, money, tel, fmtT, ICON, allItems, mapsUrl, socialLinks, head, header, footer, contactCol, jsonLd, runtime, paras, a, LIB } from '../core.js';
+import { e, money, tel, fmtT, ICON, allItems, mapsUrl, socialLinks, head, header, footer, contactCol, jsonLd, runtime, paras, a, LIB } from '../core.js?v=2';
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

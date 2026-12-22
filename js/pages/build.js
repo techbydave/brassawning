@@ -1,5 +1,5 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=15';
-import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=2';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=16';
+import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=3';
 
 // The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
 // Each industry has its own template (layout, type, motion, signature moment) and its own content fields.
@@ -182,7 +182,7 @@ function merge(r) {
 }
 function fillFromImport() {
   const set = (id, v) => { const el = $('#b-' + id); if (el && v && !el.value.trim()) el.value = v; };
-  set('name', imp.name); set('type', imp.cuisine); set('city', imp.city); set('phone', imp.phone); set('address', imp.address);
+  set('name', String(imp.name ?? '').replace(/\s*\([^)]*\d[^)]*\)\s*$/, '')); set('type', imp.cuisine); set('city', imp.city); set('phone', imp.phone); set('address', imp.address);
   set('hours', (imp.hours ?? []).join('\n'));
   const links = Object.entries(imp.links).filter(([k]) => k !== 'web').map(([, u]) => u);
   if (links.length) { const el = $('#b-links'); el.value = [...new Set([...el.value.split('\n').filter(Boolean), ...links])].join('\n'); }
@@ -208,38 +208,53 @@ async function build() {
   if (!brief.name) return toast('Add the business name, or import their links first.', true);
   if (!brief.services && !imp?.menu?.length) return toast(industry === 'restaurant' ? 'Add their menu, or import it from a link.' : 'Add their services, or import them from a link.', true);
   const btn = $('#go'); busy(btn, true, 'Building');
+  // This build keeps its own row and content, so opening another build or leaving the page can't strand it.
+  const job = { id: null, row: null };
+  const t0 = Date.now(), here = () => document.body.contains(btn);
+  const step = (msg) => { if (here() && (!cur || cur.id === job.id)) showWorking(msg, t0); };
+  const timer = setInterval(() => { const el = $('#elapsed'); if (el && here()) el.textContent = `${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
   try {
     const { data: row, error } = await sb.from('ba_sites').insert({ name: brief.name, brief: { ...brief, imported: imp }, status: 'building' }).select().single();
     if (error) throw error;
-    cur = { ...row, files: {} };
+    job.id = row.id; job.row = { ...row, files: {} }; cur = job.row; past();
     const files = [...$('#b-photos').files].slice(0, 10), photos = [];
-    for (const [i, f] of files.entries()) { $('#ph-hint').textContent = `Uploading photo ${i + 1} of ${files.length}…`; photos.push(await upload(`sites/${row.id}/photo-${i + 1}.jpg`, await resize(f), 'image/jpeg')); }
-    $('#ph-hint').textContent = 'Up to 10. Only real photos of the business are used, never stock images.';
-    showWorking('Writing the words…');
+    for (const [i, f] of files.entries()) { step(`Uploading photo ${i + 1} of ${files.length}…`); photos.push(await upload(`sites/${row.id}/photo-${i + 1}.jpg`, await resize(f), 'image/jpeg')); }
+    step('Writing the words…');
     const menu = imp?.menu?.length ? imp.menu : null;
+    // An imported menu is used as is, so the AI only needs a short sample of it (a long menu made the AI slow).
+    const sample = menu ? { imported: true, sections: menu.slice(0, 20).map((s) => s.section), sampleItems: menu.flatMap((s) => s.items.slice(0, 3)).slice(0, 30).map((i) => ({ name: i.name, price: i.price, hasPhoto: !!i.image })), itemCount: menu.reduce((n, s) => n + s.items.length, 0) } : undefined;
     const facts = {
       name: brief.name, what: brief.type || imp?.cuisine, area: brief.city, phone: brief.phone, email: brief.email, address: brief.address, hours: brief.hours, domain: brief.domain,
       industry: IND[industry].label, lookAndFeel: brief.style, servicesText: brief.services || undefined, photosAvailable: photos.length + (imp?.photos?.length ?? 0), details: Object.keys(brief.details).length ? brief.details : undefined,
       rating: imp?.rating ? `${imp.rating} from ${imp.reviews} ratings on ${imp.ratingSource}` : undefined,
       orderLinks: Object.keys(linksFrom(brief.links)).filter((k) => ['ubereats', 'doordash', 'skip'].includes(k)),
-      menu: menu ? { imported: true, sections: menu.map((s) => ({ section: s.section, items: s.items.map((i) => ({ name: i.name, price: i.price, desc: i.desc, hasPhoto: !!i.image })) })) } : undefined,
+      menu: sample,
     };
-    const raw = await ai(contentSystem(industry), `Business facts (JSON):\n${JSON.stringify(facts)}`, { json: true, max: 9000 });
+    const raw = await ai(contentSystem(industry), `Business facts (JSON):\n${JSON.stringify(facts)}`, { json: true, max: menu ? 3500 : 9000 });
     const out = parseJSON(raw);
     if (!out || typeof out !== 'object') throw new Error('The AI answer could not be read. Press Build again, or pick another AI in Settings.');
+    step('Laying out the site…');
     const bl = brief.details.booklink && /^https?:\/\//.test(brief.details.booklink) ? { booking: brief.details.booklink } : {};
-    content = normalise({
+    const c = normalise({
       ...out, industry, beforeAfter: brief.beforeAfter, name: brief.name, cuisine: brief.type || imp?.cuisine || '', city: brief.city, address: brief.address, phone: brief.phone, email: brief.email, domain: brief.domain,
       hoursText: brief.hours, menu: menu ?? out.menu ?? [], photos: [...photos, ...(imp?.photos ?? [])],
       links: { ...(imp?.links ?? {}), ...linksFrom(brief.links), ...bl }, rating: imp?.rating ?? null, reviews: imp?.reviews ?? null, ratingSource: imp?.ratingSource ?? '', dashboard: brief.dashboard,
     });
-    await saveFiles('ready'); cur.status = 'ready';
-    toast('Website ready.'); show(); past();
+    const made = filesFor(c);
+    const { error: e2 } = await sb.from('ba_sites').update({ files: made, status: 'ready', updated_at: new Date().toISOString() }).eq('id', job.id);
+    if (e2) throw e2;
+    job.row.files = made; job.row.status = 'ready';
+    toast(`${brief.name} is ready.`);
+    if (here() && (!cur || cur.id === job.id)) { cur = job.row; content = c; show(); }
+    if (here()) past();
   } catch (e) {
-    toast(e.message, true); if (cur?.id) await sb.from('ba_sites').update({ status: 'failed' }).eq('id', cur.id);
-    $('#out').innerHTML = setupNote(e) || `<div class="card"><div class="empty" style="padding:60px 10px">${esc(e.message)}</div></div>`; past();
+    toast(e.message, true);
+    if (job.id) await sb.from('ba_sites').update({ status: 'failed' }).eq('id', job.id);
+    if (here() && (!cur || cur.id === job.id)) $('#out').innerHTML = setupNote(e) || `<div class="card"><div class="empty" style="padding:60px 10px">${esc(e.message)}</div></div>`;
+    if (here()) past();
   }
-  busy(btn, false);
+  clearInterval(timer);
+  if (here()) busy(btn, false);
 }
 function filesFor(c) {
   const f = { 'index.html': renderSite(c), 'site.json': JSON.stringify(c, null, 1) };
@@ -248,14 +263,15 @@ function filesFor(c) {
   return f;
 }
 async function saveFiles(status) {
+  if (!cur?.id || !content) throw new Error('Open a finished build first.');
   cur.files = filesFor(content);
   const { error } = await sb.from('ba_sites').update({ files: cur.files, status: status ?? cur.status, updated_at: new Date().toISOString() }).eq('id', cur.id);
   if (error) throw error;
 }
 
 // ---------- preview ----------
-function showWorking(msg) {
-  $('#out').innerHTML = `<div class="card"><div class="row small muted"><span class="spin"></span><span>${esc(msg)}</span></div><p class="small muted" style="margin:10px 0 0">Usually 20–60 seconds on the free AI keys.</p></div>`;
+function showWorking(msg, t0 = Date.now()) {
+  $('#out').innerHTML = `<div class="card"><div class="row small muted"><span class="spin"></span><span>${esc(msg)}</span><span class="spacer"></span><span id="elapsed">${Math.round((Date.now() - t0) / 1000)}s</span></div><p class="small muted" style="margin:10px 0 0">Usually 20–60 seconds on the free AI keys. You can leave this page; the build finishes and appears in Past builds.</p></div>`;
 }
 function show() {
   const has = (f) => !!cur?.files?.[f];
@@ -342,8 +358,9 @@ async function push(e) {
 // ---------- past builds ----------
 async function past() {
   const { data } = await sb.from('ba_sites').select('id,name,status,repo,created_at').order('created_at', { ascending: false }).limit(12);
-  const live = (s) => s.status === 'building' && Date.now() - Date.parse(s.created_at) < 15 * 60e3;
-  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' || s.status === 'shipped' ? 'ok' : s.status === 'failed' ? 'bad' : ''}">${esc(live(s) ? 'building…' : s.status)}</span>${live(s) ? '' : trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
+  const live = (s) => s.status === 'building' && Date.now() - Date.parse(s.created_at) < 5 * 60e3;
+  const label = (s) => live(s) ? 'building…' : s.status === 'building' ? 'stopped' : s.status;
+  $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' || s.status === 'shipped' ? 'ok' : s.status === 'failed' || label(s) === 'stopped' ? 'bad' : ''}">${esc(label(s))}</span>${live(s) ? '' : trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
   $('#past').onclick = async (e) => {
     const del = e.target.closest('[data-del]');
     if (del) {
@@ -357,8 +374,9 @@ async function past() {
     }
     const it = e.target.closest('[data-id]'); if (!it) return;
     const { data: s } = await sb.from('ba_sites').select('*').eq('id', it.dataset.id).single();
-    if (!s?.files || !Object.keys(s.files).length) return toast(s?.status === 'building' ? 'Still being built.' : 'This build has no files.', true);
+    if (!s?.files || !Object.keys(s.files).length) return toast(s?.status === 'building' && live(s) ? 'Still being built. It appears here when it is done.' : 'This build stopped before it finished. Build it again, or delete it.', true);
     cur = s; content = null; try { content = s.files['site.json'] ? normalise(JSON.parse(s.files['site.json'])) : null; } catch { content = null; }
+    if (content) cur.files = filesFor(content); // always shown with the newest version of the designs
     tab = 'index.html'; show();
   };
 }

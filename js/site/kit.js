@@ -1,12 +1,12 @@
 // Brass Awning site kit. Five industry templates, each with its own layout, type, motion and signature moment,
 // and three looks per industry (palette + type designed together). The AI only writes words and picks a look;
 // everything visual lives in ./themes. Photos are only ever the owner's own. Nothing is invented.
-import { normalise as norm, renderDash as dash, INDUSTRY_IDS } from './core.js';
-import * as restaurant from './themes/restaurant.js';
-import * as salon from './themes/salon.js';
-import * as counsellor from './themes/counsellor.js';
-import * as cleaning from './themes/cleaning.js';
-import * as contractor from './themes/contractor.js';
+import { normalise as norm, renderDash as dash, INDUSTRY_IDS } from './core.js?v=2';
+import * as restaurant from './themes/restaurant.js?v=2';
+import * as salon from './themes/salon.js?v=2';
+import * as counsellor from './themes/counsellor.js?v=2';
+import * as cleaning from './themes/cleaning.js?v=2';
+import * as contractor from './themes/contractor.js?v=2';
 
 const T = { restaurant, salon, counsellor, cleaning, contractor };
 export const INDUSTRIES = INDUSTRY_IDS.map((id) => ({ id, ...T[id].meta, looks: T[id].looks }));

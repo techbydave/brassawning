@@ -3,7 +3,7 @@
 // blueprint blue, no purple gradients). Signature moment: a timber house frame that builds itself stud by stud
 // in 3D (three.js), turning gently with the pointer and scroll. With no WebGL or with reduced motion, the same
 // frame is drawn as a still line drawing.
-import { e, money, tel, ICON, allItems, hoursTable, mapsUrl, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a, LIB } from '../core.js';
+import { e, money, tel, ICON, allItems, hoursTable, mapsUrl, socialLinks, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a, LIB } from '../core.js?v=2';
 
 export const meta = { label: 'Contractors', blurb: 'Estimate-first: 3D frame hero, projects, credentials, process, service areas.' };
 

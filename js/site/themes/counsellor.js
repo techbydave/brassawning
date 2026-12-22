@@ -3,7 +3,7 @@
 // animation"). Signature moment: a slow breathing guide in the hero, drawn in hairlines, that says "Breathe in /
 // Breathe out" in time with it. Nothing else moves. Privacy notes sit on the contact form and the 9-8-8 crisis
 // line is always on the page.
-import { e, money, tel, ICON, allItems, hoursTable, mapEmbed, mapsUrl, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js';
+import { e, money, tel, ICON, allItems, hoursTable, mapEmbed, mapsUrl, head, header, requestForm, footer, contactCol, jsonLd, runtime, paras, a } from '../core.js?v=2';
 
 export const meta = { label: 'Counsellors', blurb: 'Calm and private: who you help, approach, fees, free consult, crisis line.' };
 

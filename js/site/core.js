@@ -26,6 +26,13 @@ export const fmtT = (t) => { const [h, m] = String(t ?? '').split(':').map(Numbe
 export const paras = (t) => String(t ?? '').split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${e(x)}</p>`).join('');
 export const list = (a, n = 12) => (Array.isArray(a) ? a : []).map((x) => (typeof x === 'string' ? x : x?.name ?? x?.title ?? '')).map((x) => String(x).trim()).filter(Boolean).slice(0, n);
 const strip = (s) => String(s ?? '').replace(/\*/g, '').trim();
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", '#x27': "'" };
+export const decode = (s) => String(s ?? '').replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27);/g, (m, k) => ENT[k]).replace(/&amp;/g, '&');
+function tidy(raw) {
+  let t = decode(raw).replace(/\s*\*\s*/g, ', ').replace(/^[,\s]+|[,\s]+$/g, '').replace(/\s{2,}/g, ' ');
+  if (/[A-Z]{3}/.test(t) && !/[a-z]/.test(t)) t = t.toLowerCase().replace(/(^|[\s(,-])([a-z])/g, (m, p, c) => p + c.toUpperCase()).replace(/\b(\w\/\w*)\b/gi, (m) => m.toUpperCase());
+  return t.replace(/(\w)-(?=[A-Z][a-z])/g, '$1 – ');
+}
 
 // One consistent line icon set (1.6 stroke, 24 box).
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -50,7 +57,11 @@ export function normalise(d, looks) {
   x.industry = INDUSTRY_IDS.includes(x.industry) ? x.industry : (x.kind === 'service' ? 'salon' : 'restaurant');
   const ids = Object.keys(looks?.[x.industry] ?? {});
   x.look = ids.includes(x.look) ? x.look : ids[0];
-  x.menu = (x.menu ?? []).map((s) => ({ section: strip(s.section) || 'Services', note: s.note || '', items: (s.items ?? []).filter((i) => i?.name).map((i) => ({ ...i, name: strip(i.name) })) })).filter((s) => s.items.length);
+  // Tidy imported menus: decode &amp; and friends, turn "A * B * C" into "A, B, C", calm ALL-CAPS names,
+  // and keep an add-on that delivery apps repeat in every section (like a sauce) only the first time.
+  const seen = new Set();
+  x.menu = (x.menu ?? []).map((s) => ({ section: tidy(s.section) || 'Services', note: s.note || '', items: (s.items ?? []).filter((i) => i?.name).map((i) => ({ ...i, name: tidy(i.name), desc: decode(i.desc) }))
+    .filter((i) => { const k = (i.name + '|' + String(i.price ?? '')).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }) })).filter((s) => s.items.length);
   x.photos = [...new Set((x.photos ?? []).filter(Boolean))];
   x.hours = Array.isArray(x.hours) && x.hours.length === 7 ? x.hours : null;
   x.links = x.links ?? {};
