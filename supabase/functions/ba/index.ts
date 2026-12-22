@@ -417,11 +417,99 @@ async function github(p: any) {
       return { runs: (d?.workflow_runs ?? []).map((r: any) => ({ id: r.id, name: r.display_title, status: r.status, conclusion: r.conclusion, url: r.html_url, created: r.created_at })) };
     }
     case "repo": {
-      const m = String(p.repo ?? "").match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/); if (!m) throw new Bad("Use owner/name, like remotion-dev/template-helloworld.");
-      const d = await gh(`/repos/${m[1]}/${m[2]}`); return { name: d.full_name, description: d.description, stars: d.stargazers_count, language: d.language, url: d.html_url };
+      const m = String(p.repo ?? "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$|\/$/g, "").match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/);
+      if (!m) throw new Bad("Use owner/name, like remotion-dev/template-helloworld.");
+      return await inspectRepo(m[1], m[2]);
     }
   }
   throw new Bad("Unknown GitHub action.");
+}
+
+// ---------- read an engine repo and work out how to render with it ----------
+async function ghRaw(path: string): Promise<string> {
+  const k = await need("github", "GitHub");
+  const r = await fetch(GH + path, { headers: { Authorization: `Bearer ${k}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "brassawning-dashboard" }, signal: AbortSignal.timeout(15000) });
+  return r.ok ? (await r.text()).slice(0, 200000) : "";
+}
+const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+const prettyName = (s: string) => s.replace(/[-_.]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+const RUNNER = "The render runs on a fresh Ubuntu GitHub Actions machine with Node 22, Python 3.12, ffmpeg and Chromium already installed. The repo is cloned into the current folder; if it has a package.json or requirements.txt at its ROOT those are installed first, anything in a subfolder must be installed by the command itself (cd into it and run npm install). Two variables exist: $SPEC_FILE (path to a JSON file the dashboard's AI wrote describing the Reel: title, scenes with text, captions, colours, voiceover lines) and $OUT_DIR (folder where the finished .mp4 must be saved). The command runs non-interactively with bash, no keyboard input, no API keys, no paid services. It must end with an .mp4 in $OUT_DIR.";
+
+async function inspectRepo(owner: string, name: string) {
+  const d = await gh(`/repos/${owner}/${name}`);
+  const full = d.full_name as string, branch = d.default_branch || "main";
+  const info: any = { name: full, description: d.description, stars: d.stargazers_count, language: d.language, url: d.html_url };
+  let paths: string[] = [];
+  try { const t = await gh(`/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`); paths = (t?.tree ?? []).filter((x: any) => x.type === "blob").map((x: any) => x.path as string); } catch { /* empty tree */ }
+  paths = paths.filter((x) => !/(^|\/)(node_modules|\.git|dist|build|\.next)\//.test(x));
+  const depth = (x: string) => x.split("/").length;
+  const pkgs = paths.filter((x) => /(^|\/)package\.json$/.test(x)).sort((a, b) => depth(a) - depth(b)).slice(0, 6);
+  const readme = paths.find((x) => /^readme(\.md)?$/i.test(x));
+  const [readmeText, ...pkgTexts] = await Promise.all([readme ? ghRaw(`/repos/${full}/contents/${enc(readme)}`) : Promise.resolve(""), ...pkgs.map((x) => ghRaw(`/repos/${full}/contents/${enc(x)}`))]);
+  const pkgJson = pkgTexts.map((t, i) => { try { return { path: pkgs[i], dir: pkgs[i].replace(/\/?package\.json$/, ""), j: JSON.parse(t) }; } catch { return null; } }).filter(Boolean) as { path: string; dir: string; j: any }[];
+  const deps = (j: any) => ({ ...(j.dependencies ?? {}), ...(j.devDependencies ?? {}) });
+  const cdIn = (dir: string) => dir ? `cd ${JSON.stringify(dir)} && (npm ci || npm install) && ` : "";
+  const out: any = { name: prettyName(name), notes: String(d.description ?? "").slice(0, 280), command: "", how: "", sure: false };
+
+  // 1. Remotion: find the composition ids in the project's .tsx/.jsx files.
+  const rem = pkgJson.find((x) => deps(x.j).remotion || deps(x.j)["@remotion/cli"]);
+  if (rem) {
+    const pre = rem.dir ? rem.dir + "/" : "";
+    const cands = paths.filter((x) => x.startsWith(pre) && /\.(tsx|jsx)$/.test(x) && /(root|video|index|compositions?)\.(tsx|jsx)$/i.test(x)).sort((a, b) => depth(a) - depth(b)).slice(0, 6);
+    // Collect every composition: literal <Composition id="..."> tags, plus ids registered from a map
+    // (e.g. Object.entries(FILMS).map(... id={id})), read from the file that map is imported from.
+    const comps: { id: string; frames: number | null; w: number | null; h: number | null }[] = [];
+    const num = (blk: string, k: string) => { const x = blk.match(new RegExp(`\\b${k}\\s*=\\s*\\{\\s*(\\d+)\\s*\\}`)); return x ? +x[1] : null; };
+    for (const c of cands) {
+      const t = await ghRaw(`/repos/${full}/contents/${enc(c)}`);
+      for (const mm of t.matchAll(/<Composition\b([\s\S]{0,900}?)\/>/g)) {
+        const blk = mm[1], idm = blk.match(/\bid\s*=\s*\{?\s*["'`]([A-Za-z0-9_-]+)["'`]/);
+        if (idm && !comps.some((x) => x.id === idm[1])) comps.push({ id: idm[1], frames: num(blk, "durationInFrames"), w: num(blk, "width"), h: num(blk, "height") });
+      }
+      for (const em of t.matchAll(/Object\.(?:entries|keys)\(\s*([A-Za-z_]\w*)\s*\)/g)) {
+        const imp = t.match(new RegExp(`import\\s*\\{[^}]*\\b${em[1]}\\b[^}]*\\}\\s*from\\s*["'](\\.[^"']+)["']`)); if (!imp) continue;
+        const base = c.replace(/[^/]+$/, "") + imp[1].replace(/^\.\//, "");
+        const file = [base, base + ".ts", base + ".tsx", base + "/index.ts", base + "/index.tsx"].find((x) => paths.includes(x)); if (!file) continue;
+        const src = await ghRaw(`/repos/${full}/contents/${enc(file)}`);
+        const body = src.slice(src.indexOf(em[1]));
+        for (const km of body.matchAll(/^\s{1,6}["']?([A-Za-z0-9_-]+)["']?\s*:\s*\{\s*component\b/gm)) if (!comps.some((x) => x.id === km[1])) comps.push({ id: km[1], frames: null, w: null, h: null });
+      }
+      if (comps.length) break;
+    }
+    const score = (x: typeof comps[number]) => (/^(main|video|film|reel|launch|promo|ad|helloworld|myvideo|composition)$/i.test(x.id) ? 5 : 0) + (/(main|video|film|reel|launch|promo)/i.test(x.id) ? 1 : 0)
+      - (/(sheet|still|thumb|logo|title|joins?|test|preview|element|frame|poster|og)/i.test(x.id) ? 4 : 0) - (x.frames !== null && x.frames <= 1 ? 10 : 0) + (x.h && x.w && x.h > x.w ? 1 : 0);
+    const ranked = [...comps].sort((p1, p2) => score(p2) - score(p1));
+    const best = ranked[0];
+    const id = best?.id ?? "Main";
+    out.command = `${cdIn(rem.dir)}npx remotion render ${id} "$OUT_DIR/video.mp4" --props="$SPEC_FILE"`;
+    out.options = ranked.filter((x) => x.frames === null || x.frames > 1).map((x) => x.id).slice(0, 20);
+    out.how = best ? `Remotion project${rem.dir ? " in " + rem.dir : ""}. Found ${comps.length} video${comps.length > 1 ? "s" : ""}; using ${id}. Your Reel script is passed in as props, and the video only uses it if ${id} reads those props.` : `Remotion project${rem.dir ? " in " + rem.dir : ""}, but no video id was found, so this guesses "Main".`;
+    out.sure = !!best && score(best) >= 0;
+    out.remotionIds = comps.map((x) => x.id);
+  }
+  // 2. Editly.
+  const edi = !out.command && (full.toLowerCase() === "mifi/editly" ? { dir: "" } : pkgJson.find((x) => deps(x.j).editly));
+  if (edi) { out.command = `npx -y editly "$SPEC_FILE" --out "$OUT_DIR/video.mp4"`; out.how = "Editly reads a JSON spec and writes an .mp4."; out.sure = true; }
+
+  // 3. Anything else (or to double-check a guess): let the free AI read the README, the file list and the scripts.
+  if (!out.sure) {
+    const scripts = pkgJson.map((x) => `${x.path}: ${JSON.stringify({ name: x.j.name, scripts: x.j.scripts ?? {}, deps: Object.keys(deps(x.j)).slice(0, 40) })}`).join("\n");
+    const shells = paths.filter((x) => /(render|build|deliver|make)[^/]*\.(sh|py|mjs|js|ts)$/i.test(x)).slice(0, 12);
+    const shellText = (await Promise.all(shells.slice(0, 4).map(async (x) => `--- ${x}\n${(await ghRaw(`/repos/${full}/contents/${enc(x)}`)).slice(0, 2500)}`))).join("\n");
+    try {
+      const r = await aiText({ json: true, max: 1500, system: `You set up video-rendering repos as render engines. ${RUNNER} Answer with JSON only: {"name": short friendly name, "command": one bash command line (use && between steps, relative paths from the repo root), "notes": one or two plain sentences on what it makes and anything the owner must change, "how": one sentence on how you worked out the command, "confidence": "high"|"medium"|"low"}. Base everything on the files shown; never invent scripts or composition ids that are not shown. If the repo is a toolkit or skill rather than a ready project, use its starter or render script if one is shown, and say so in notes.`, prompt: `${out.remotionIds?.length ? `Remotion compositions found: ${out.remotionIds.join(", ")}. Current guess: ${out.command}\n` : ""}Repo: ${full}\nDescription: ${d.description ?? ""}\nLanguage: ${d.language ?? ""}\n\nFiles (${paths.length}):\n${paths.slice(0, 350).join("\n")}\n\npackage.json files:\n${scripts || "none"}\n\nScripts:\n${shellText || "none"}\n\nREADME:\n${readmeText.slice(0, 9000)}` });
+      const j = JSON.parse(String(r.text).replace(/^```(json)?|```$/g, "").trim());
+      if (j.command && (!out.command || !out.sure) && (!out.remotionIds?.length || out.remotionIds.some((x: string) => String(j.command).includes(` ${x} `)))) out.command = String(j.command).slice(0, 500);
+      if (j.name) out.name = String(j.name).slice(0, 60);
+      if (j.notes) out.notes = String(j.notes).slice(0, 400);
+      out.how = (out.how ? out.how + " " : "") + String(j.how ?? "").slice(0, 300) + (j.confidence ? ` (AI guess, ${j.confidence} confidence)` : " (AI guess)");
+      out.sure = out.sure || j.confidence === "high";
+    } catch (e) {
+      if (!out.command) out.how = `Couldn't work out a command automatically (${e instanceof Error ? e.message : e}). Check the repo's README for its render command.`.slice(0, 300);
+    }
+  }
+  delete out.remotionIds;
+  return { ...info, suggested: out };
 }
 
 // ---------- key store ----------
