@@ -1,4 +1,4 @@
-import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $ } from '../core.js';
+import { sb, api, aiStream, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $ } from '../core.js?v=3';
 
 const SITE_SYSTEM = `You are the design lead of Brass Awning, a web studio known for distinctive, conversion-focused small-business websites. You write one complete, production-ready website as a single HTML file.
 
