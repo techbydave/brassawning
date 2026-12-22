@@ -122,11 +122,11 @@ function shell() {
     <nav class="rail" aria-label="Dashboard">
       <div class="brand"><img src="assets/mark.svg" alt="">Brass Awning</div>
       ${NAV.map(([r, label, icon]) => icon ? `<a href="#/${r}" data-r="${r}">${icon}<span>${label}</span><span class="badge" data-badge="${r}" hidden></span></a>` : `<div class="sec">${label}</div>`).join('')}
-      <div class="me"><img src="assets/dave.jpg" alt=""><div><div style="color:#fff;font-weight:600">Dave</div><div style="color:var(--s500)">${esc(USER?.email ?? '')}</div></div><button id="out">Sign out</button></div>
+      <div class="me"><img src="assets/dave.jpg" alt=""><div><div style="color:#fff;font-weight:600">Dave</div><div style="color:var(--s500)">${esc(USER?.email ?? '')}</div></div><button id="signout">Sign out</button></div>
     </nav>
     <main class="main" id="view" tabindex="-1"></main>
   </div>`;
-  $('#out').onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
+  $("#signout").onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
 }
 export function header(title, sub = '', actions = '') {
   return `<div class="top"><div><div class="row"><button class="menu-btn" aria-label="Menu" onclick="document.querySelector('.rail').classList.toggle('open')">☰</button><h1>${title}</h1></div>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="row">${actions}</div></div>`;
@@ -142,7 +142,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=6`);
+    const mod = await import(`./pages/${known}.js?v=7`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });

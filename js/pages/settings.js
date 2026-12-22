@@ -1,4 +1,4 @@
-import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=7';
+import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=8';
 
 const KEYS = [
   ['anthropic', 'Claude (Anthropic API key)', 'Writes websites, posts, Reel scripts and replies. Best quality.', 'https://console.anthropic.com/settings/keys', 'sk-ant-…'],
