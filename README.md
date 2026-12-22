@@ -5,7 +5,7 @@ Private dashboard for Brass Awning at **dashboard.brassawning.com** (GitHub Page
 | Page | What it does |
 | --- | --- |
 | Overview | Visits, calls due, unread mail, scheduled posts |
-| Mail | Resend inboxes (hello@brassawning.com and others): read, reply, compose, AI drafts |
+| Mail | Resend inboxes (info@brassawning.com and others): read, reply, compose, AI drafts |
 | Calls & leads | The lead list: tap to call, log the outcome, automatic follow-up dates, AI call scripts |
 | Website visits | brassawning.com traffic from `t.js` (no cookies) |
 | Site builder | Claude writes a website + owner dashboard from a brief and photos; download a zip or push to a new GitHub repo with Pages on |
