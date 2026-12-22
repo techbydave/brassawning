@@ -1,5 +1,5 @@
 // Supabase Edge Function: ba  (powers dashboard.brassawning.com)
-// One door for everything the dashboard does on the server: mail (Resend), AI (Claude, Gemini as backup),
+// One door for everything the dashboard does on the server: mail (Resend), AI (Claude or NVIDIA Nemotron, Gemini as backup),
 // posting (Zernio, Brass Awning workspace), GitHub (new site repos, video renders) and the key store.
 // Only signed-in dashboard admins (public.is_admin()) get in. Keys stay here; the browser never sees them.
 
@@ -8,7 +8,7 @@ const ORIGINS = (Deno.env.get("BA_ORIGINS") ??
 const SB = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ZERNIO = "https://zernio.com/api/v1", RESEND = "https://api.resend.com", GH = "https://api.github.com";
 const RENDER_REPO = "techbydave/brassawning";
-const KEY_NAMES = ["anthropic", "gemini", "zernio", "github", "resend", "elevenlabs"];
+const KEY_NAMES = ["anthropic", "nvidia", "gemini", "zernio", "github", "resend", "elevenlabs"];
 
 class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const cors = (req: Request) => {
@@ -19,7 +19,7 @@ const json = (b: unknown, s: number, h: Record<string, string>) => new Response(
 const rest = (path: string, init: RequestInit = {}) => fetch(`${SB}/rest/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
 // ---------- keys: Settings first, then project secrets ----------
-const ENV: Record<string, string[]> = { anthropic: ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"], gemini: ["GEMINI_API_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
+const ENV: Record<string, string[]> = { anthropic: ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"], nvidia: ["NVIDIA_API_KEY"], gemini: ["GEMINI_API_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
 let keyCache: Record<string, string> | null = null;
 async function key(name: string) {
   if (!keyCache) {
@@ -129,24 +129,59 @@ async function gemini(system: string, prompt: string, max: number) {
   const d = await r.json();
   return (d.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
 }
-async function aiText(p: any) {
+// NVIDIA Nemotron (OpenAI-compatible endpoint). Text only.
+const NV_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+async function nvidia(system: string, prompt: string, max: number, stream: boolean) {
+  const k = await key("nvidia");
+  if (!k) return null;
+  const messages = [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }];
+  const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", Accept: stream ? "text/event-stream" : "application/json" },
+    body: JSON.stringify({ model: NV_MODEL, messages, max_tokens: Math.min(max, 16384), temperature: 0.6, top_p: 0.95, stream, chat_template_kwargs: { enable_thinking: false } }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Bad(r.status === 401 || r.status === 403 ? "NVIDIA refused the API key. Check it in Settings." : r.status === 429 ? "NVIDIA's free limit is busy right now. Try again in a minute." : `NVIDIA error ${r.status}: ${t.slice(0, 200)}`, 502);
+  }
+  return r;
+}
+const noThink = (t: string) => t.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
+// Which AI writes: "claude", "nvidia", or "auto" (Claude, then NVIDIA, then Gemini).
+async function pick(p: any, max: number, stream: boolean) {
   const system = String(p.system ?? "").slice(0, 40000), prompt = String(p.prompt ?? "").slice(0, 60000);
   if (!prompt.trim()) throw new Bad("Write a prompt first.");
-  const max = Math.min(Math.max(Number(p.max) || 4000, 200), 32000);
-  const r = await claude(system, prompt, max, p.model, false, Array.isArray(p.images) ? p.images : []);
-  if (r) { const d = await r.json(); return { text: (d.content ?? []).map((c: any) => c.text ?? "").join(""), engine: "claude" }; }
-  return { text: await gemini(system, prompt, Math.min(max, 8000)), engine: "gemini" };
+  const images = Array.isArray(p.images) ? p.images : [];
+  const want = p.engine === "nvidia" || p.engine === "claude" ? p.engine : "auto";
+  if (want !== "nvidia") { const r = await claude(system, prompt, max, p.model, stream, images); if (r) return { kind: "claude", r, system, prompt }; if (want === "claude") throw new Bad("No Claude key yet. Add one in Settings, or switch the AI to NVIDIA.", 503); }
+  const r = await nvidia(system, prompt, max, stream); if (r) return { kind: "nvidia", r, system, prompt };
+  if (want === "nvidia") throw new Bad("No NVIDIA key yet. Add one in Settings.", 503);
+  return { kind: "gemini", r: null, system, prompt };
 }
-// Streams plain text back to the browser as Claude writes it (long outputs like whole websites).
+async function aiText(p: any) {
+  const max = Math.min(Math.max(Number(p.max) || 4000, 200), 32000);
+  const g = await pick(p, max, false);
+  if (g.kind === "claude") { const d = await g.r!.json(); return { text: (d.content ?? []).map((c: any) => c.text ?? "").join(""), engine: "claude" }; }
+  if (g.kind === "nvidia") { const d = await g.r!.json(); return { text: noThink(d.choices?.[0]?.message?.content ?? ""), engine: "nvidia" }; }
+  return { text: await gemini(g.system, g.prompt, Math.min(max, 8000)), engine: "gemini" };
+}
+// Streams plain text back to the browser as the AI writes it (long outputs like whole websites).
 async function aiStream(p: any, h: Record<string, string>) {
-  const system = String(p.system ?? "").slice(0, 40000), prompt = String(p.prompt ?? "").slice(0, 60000);
   const max = Math.min(Math.max(Number(p.max) || 16000, 200), 32000);
-  const r = await claude(system, prompt, max, p.model, true, Array.isArray(p.images) ? p.images : []);
-  if (!r) { const t = await gemini(system, prompt, 8000); return new Response(t, { headers: { ...h, "Content-Type": "text/plain; charset=utf-8" } }); }
-  const dec = new TextDecoder(), enc = new TextEncoder();
+  const g = await pick(p, max, true);
+  const head = { ...h, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-AI-Engine": g.kind, "Access-Control-Expose-Headers": "X-AI-Engine" };
+  if (g.kind === "gemini") return new Response(await gemini(g.system, g.prompt, 8000), { headers: head });
+  const dec = new TextDecoder(), enc = new TextEncoder(), r = g.r!;
   const out = new ReadableStream({
     async start(ctrl) {
-      const reader = r.body!.getReader(); let buf = "";
+      const reader = r.body!.getReader(); let buf = "", inThink = false;
+      const push = (t: string) => {
+        // drop any <think>…</think> the model streams before its answer
+        let x = t;
+        if (inThink) { const e = x.indexOf("</think>"); if (e < 0) return; x = x.slice(e + 8); inThink = false; }
+        const s = x.indexOf("<think>"); if (s >= 0) { const e = x.indexOf("</think>", s); if (e < 0) { inThink = true; x = x.slice(0, s); } else x = x.slice(0, s) + x.slice(e + 8); }
+        if (x) ctrl.enqueue(enc.encode(x));
+      };
       try {
         for (;;) {
           const { value, done } = await reader.read(); if (done) break;
@@ -154,13 +189,18 @@ async function aiStream(p: any, h: Record<string, string>) {
           let i; while ((i = buf.indexOf("\n")) >= 0) {
             const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
             if (!line.startsWith("data:")) continue;
-            try { const ev = JSON.parse(line.slice(5)); if (ev.type === "content_block_delta" && ev.delta?.text) ctrl.enqueue(enc.encode(ev.delta.text)); if (ev.type === "error") ctrl.enqueue(enc.encode(`\n<!-- AI error: ${ev.error?.message ?? "unknown"} -->`)); } catch { /* keep going */ }
+            const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+            try {
+              const ev = JSON.parse(data);
+              if (g.kind === "claude") { if (ev.type === "content_block_delta" && ev.delta?.text) ctrl.enqueue(enc.encode(ev.delta.text)); if (ev.type === "error") ctrl.enqueue(enc.encode(`\n<!-- AI error: ${ev.error?.message ?? "unknown"} -->`)); }
+              else { const t = ev.choices?.[0]?.delta?.content; if (t) push(t); }
+            } catch { /* keep going */ }
           }
         }
       } finally { ctrl.close(); }
     },
   });
-  return new Response(out, { headers: { ...h, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  return new Response(out, { headers: head });
 }
 
 // ---------- Zernio (Brass Awning workspace) ----------
@@ -319,6 +359,7 @@ async function keys(p: any) {
 
 Deno.serve(async (req) => {
   const h = cors(req);
+  keyCache = null; // re-read saved keys each request so a key saved in Settings works right away
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405, h);
   const check = await fetch(`${SB}/rest/v1/rpc/is_admin`, { method: "POST", headers: { apikey: ANON, Authorization: req.headers.get("authorization") ?? "", "Content-Type": "application/json" }, body: "{}" });

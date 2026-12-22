@@ -37,14 +37,17 @@ export async function aiStream(body, onText) {
   const { data: { session } } = await sb.auth.getSession();
   const r = await fetch(`${SB_URL}/functions/v1/ba`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_ANON, Authorization: `Bearer ${session?.access_token ?? ''}` },
-    body: JSON.stringify({ area: 'ai', op: 'stream', ...body }),
+    body: JSON.stringify({ area: 'ai', op: 'stream', engine: aiEngine(), ...body }),
   });
   if (!r.ok) { let d = null; try { d = await r.json(); } catch { /* */ } throw new Error(d?.error || `AI error ${r.status}`); }
   const reader = r.body.getReader(), dec = new TextDecoder(); let text = '';
   for (;;) { const { value, done } = await reader.read(); if (done) break; text += dec.decode(value, { stream: true }); onText?.(text); }
   return text;
 }
-export async function ai(system, prompt, opts = {}) { return (await api('ai', 'text', { system, prompt, ...opts })).text; }
+// Which AI writes: 'auto' (Claude, then NVIDIA, then Gemini), 'claude' or 'nvidia'. Chosen in Settings.
+export function aiEngine() { try { return localStorage.getItem('ba-engine') || 'auto'; } catch { return 'auto'; } }
+export function setAiEngine(v) { try { localStorage.setItem('ba-engine', v); } catch { /* private mode */ } }
+export async function ai(system, prompt, opts = {}) { return (await api('ai', 'text', { system, prompt, engine: aiEngine(), ...opts })).text; }
 export function parseJSON(text) {
   const m = String(text).replace(/```json|```/g, '').match(/[\[{][\s\S]*[\]}]/);
   if (!m) throw new Error("The AI didn't return usable data. Try again.");
@@ -118,7 +121,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=1`);
+    const mod = await import(`./pages/${known}.js?v=2`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });
