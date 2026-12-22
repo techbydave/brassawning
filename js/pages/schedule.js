@@ -1,4 +1,4 @@
-import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=9';
+import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=10';
 
 let status = 'scheduled';
 export async function render(v) {
@@ -23,5 +23,5 @@ export async function render(v) {
       if (!confirm('Cancel this scheduled post? It will be removed from the queue.')) return;
       try { await api('social', 'cancel', { id: b.dataset.cancel }); toast('Cancelled.'); render(v); } catch (err) { toast(err.message, true); }
     };
-  } catch (e) { $('#posts').outerHTML = setupNote(e); }
+  } catch (e) { const el = $('#posts'); if (el) el.outerHTML = setupNote(e); }
 }
