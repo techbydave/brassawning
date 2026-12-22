@@ -105,34 +105,82 @@ async function mail(p: any) {
 // Gemini (Google AI Studio free tier), Groq (free plan), NVIDIA build (free endpoint), OpenRouter (:free models).
 type Msg = { system: string; prompt: string; max: number; json: boolean };
 const PROVIDERS = ["gemini", "groq", "nvidia", "openrouter"] as const;
-async function oaiChat(url: string, k: string, models: string[], m: Msg, extra: Record<string, unknown> = {}, signal?: AbortSignal) {
+async function oaiChat(url: string, k: string, models: string[], m: Msg, extra: (model: string) => Record<string, unknown> = () => ({}), signal?: AbortSignal) {
   let last = "";
   for (const model of models) {
-    const r = await fetch(url, {
-      method: "POST", signal,
-      headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", "HTTP-Referer": "https://dashboard.brassawning.com", "X-Title": "Brass Awning" },
-      body: JSON.stringify({ model, max_tokens: m.max, temperature: 0.7, messages: [...(m.system ? [{ role: "system", content: m.system }] : []), { role: "user", content: m.prompt }], ...(m.json ? { response_format: { type: "json_object" } } : {}), ...extra }),
-    });
-    if (r.ok) { const d = await r.json(); return String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, ""); }
+    if (signal?.aborted) break;
+    let r: Response;
+    try {
+      r = await fetch(url, {
+        method: "POST", signal: AbortSignal.any([signal ?? AbortSignal.timeout(100000), AbortSignal.timeout(models.length > 1 ? 60000 : 100000)]),
+        headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", "HTTP-Referer": "https://dashboard.brassawning.com", "X-Title": "Brass Awning" },
+        body: JSON.stringify({ model, max_tokens: m.max, temperature: 0.7, messages: [...(m.system ? [{ role: "system", content: m.system }] : []), { role: "user", content: m.prompt }], ...(m.json ? { response_format: { type: "json_object" } } : {}), ...extra(model) }),
+      });
+    } catch (e) { last = e instanceof Error && /timed? ?out|abort/i.test(e.message + e.name) ? "too slow" : String(e); continue; }
+    if (r.ok) {
+      const d = await r.json(); const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "");
+      if (text.trim()) return text; last = "empty answer"; continue;
+    }
     last = `${r.status} ${(await r.text()).slice(0, 160)}`;
     if (r.status === 401 || r.status === 403) break; // bad key: no point trying the next model
   }
   throw new Error(last);
 }
+// Gemini: if the newest Flash is overloaded (503) or rate-limited (429), drop to the lighter and older Flash models.
+const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// NVIDIA's free catalogue changes; ask it which chat models this account can use and keep the list for this server's life.
+let nvCache: string[] | null = null;
+async function nvidiaModels(k: string) {
+  if (nvCache) return nvCache;
+  const pref = [/nemotron.*lightning/i, /nemotron.*super/i, /llama-3\.3-70b-instruct/i, /gpt-oss-120b/i, /qwen3.*(235b|80b)/i, /deepseek-v3/i, /nemotron.*ultra/i, /llama-3\.1-70b-instruct/i, /mistral-large/i];
+  let ids: string[] = [];
+  try { const r = await fetch("https://integrate.api.nvidia.com/v1/models", { headers: { Authorization: `Bearer ${k}` }, signal: AbortSignal.timeout(8000) }); if (r.ok) ids = ((await r.json()).data ?? []).map((x: any) => String(x.id)); } catch { /* use the defaults */ }
+  const pick: string[] = [];
+  for (const p of pref) for (const id of ids) if (p.test(id) && !/embed|reward|guard|safety|vision|-vl|retriev|parse|code/i.test(id) && !pick.includes(id)) pick.push(id);
+  nvCache = pick.length ? pick.slice(0, 4) : ["meta/llama-3.3-70b-instruct", "nvidia/llama-3.3-nemotron-super-49b-v1.5", "openai/gpt-oss-120b"];
+  return nvCache;
+}
 async function callProvider(name: string, k: string, m: Msg, signal: AbortSignal) {
   if (name === "gemini") {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
-      method: "POST", signal, headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: m.system }] }, contents: [{ role: "user", parts: [{ text: m.prompt }] }], generationConfig: { maxOutputTokens: m.max, temperature: 0.7, ...(m.json ? { responseMimeType: "application/json" } : {}) } }),
-    });
-    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
-    const d = await r.json();
-    return (d.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
+    let last = "";
+    for (const model of GEMINI_MODELS) {
+      if (signal.aborted) break;
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]), headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: m.system }] }, contents: [{ role: "user", parts: [{ text: m.prompt }] }], generationConfig: { maxOutputTokens: m.max, temperature: 0.7, ...(m.json ? { responseMimeType: "application/json" } : {}) } }),
+        });
+      } catch { last = "too slow"; continue; }
+      if (r.ok) {
+        const d = await r.json();
+        const text = (d.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
+        if (text.trim()) return text; last = "empty answer"; continue;
+      }
+      last = `${r.status} ${(await r.text()).slice(0, 160)}`;
+      if (![429, 500, 503, 404].includes(r.status)) break; // bad key or bad request: other models won't help
+    }
+    throw new Error(last);
   }
-  if (name === "groq") return oaiChat("https://api.groq.com/openai/v1/chat/completions", k, ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"], m, {}, signal);
-  if (name === "nvidia") return oaiChat("https://integrate.api.nvidia.com/v1/chat/completions", k, ["nvidia/nemotron-3-ultra-550b-a55b"], { ...m, max: Math.min(m.max, 16384) }, { chat_template_kwargs: { enable_thinking: false } }, signal);
-  return oaiChat("https://openrouter.ai/api/v1/chat/completions", k, ["openrouter/free"], m, {}, signal);
+  if (name === "groq") return oaiChat("https://api.groq.com/openai/v1/chat/completions", k, ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"], m, () => ({}), signal);
+  if (name === "nvidia") {
+    const models = await nvidiaModels(k);
+    try { return await oaiChat("https://integrate.api.nvidia.com/v1/chat/completions", k, models, { ...m, max: Math.min(m.max, 16384) }, (id) => /nemotron/i.test(id) ? { chat_template_kwargs: { enable_thinking: false } } : {}, signal); }
+    catch (e) { nvCache = null; throw e; } // look the list up again next time
+  }
+  // Named fast free models first; "openrouter/free" (which picks any free model, sometimes a slow one) last.
+  return oaiChat("https://openrouter.ai/api/v1/chat/completions", k, ["nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free", "openrouter/free"], m, () => ({}), signal);
 }
+// Short, plain reasons for the error message.
+const why = (e: unknown) => {
+  const t = e instanceof Error ? e.message : String(e);
+  if (/too slow|timed? ?out|abort/i.test(t)) return "too slow to answer";
+  if (/^503|overload|high demand|UNAVAILABLE/i.test(t)) return "busy right now";
+  if (/^429|quota|rate/i.test(t)) return "hit its free limit for now";
+  if (/^40[13]/.test(t)) return "refused the key (check it in Settings)";
+  if (/^404/.test(t)) return "model not available on your account";
+  return t.slice(0, 120);
+};
 const LABEL: Record<string, string> = { gemini: "Gemini", groq: "Groq", nvidia: "NVIDIA", openrouter: "OpenRouter" };
 async function aiText(p: any) {
   const m: Msg = { system: String(p.system ?? "").slice(0, 40000), prompt: String(p.prompt ?? "").slice(0, 80000), max: Math.min(Math.max(Number(p.max) || 4000, 200), 16000), json: !!p.json };
@@ -143,13 +191,13 @@ async function aiText(p: any) {
     const k = await key(name); if (!k) continue;
     const left = 140000 - (Date.now() - t0); if (left < 15000) break;
     try {
-      const text = await callProvider(name, k, m, AbortSignal.timeout(Math.min(left - 5000, 100000)));
+      const text = await callProvider(name, k, m, AbortSignal.timeout(Math.min(left - 5000, 70000)));
       if (text.trim()) return { text, engine: name };
       errors.push(`${LABEL[name]}: empty answer`);
-    } catch (e) { errors.push(`${LABEL[name]}: ${e instanceof Error ? e.message : e}`.slice(0, 200)); }
+    } catch (e) { errors.push(`${LABEL[name]} ${why(e)}`); }
   }
   if (!errors.length) throw new Bad("No AI key yet. Add a free Gemini, Groq, NVIDIA or OpenRouter key in Settings.", 503);
-  throw new Bad(`Every AI provider failed. ${errors.join(" · ")}`, 502);
+  throw new Bad(`The free AI services didn't answer: ${errors.join(", ")}. Try again in a minute.`, 502);
 }
 // Kept for older screens: returns the whole answer at once.
 async function aiStream(p: any, h: Record<string, string>) {
