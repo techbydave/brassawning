@@ -1,4 +1,4 @@
-import { sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=12';
+import { sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=13';
 
 const STAGES = [['new', 'Not called'], ['called', 'Called'], ['callback', 'Call back'], ['interested', 'Interested'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['live', 'Live client'], ['lost', 'Not interested']];
 const stageName = (s) => (STAGES.find((x) => x[0] === s) ?? [s, s])[1];
@@ -69,12 +69,12 @@ async function open(l) {
       toast(fu ? `Saved. Next call ${fmtDate(fu + 'T12:00')}.` : 'Saved.'); close(); load();
     };
     $('#script', d).onclick = async (e) => {
-      busy(e.currentTarget, true);
+      busy(e.target.closest('button'), true);
       try {
         const { text } = await api('ai', 'text', { max: 700, system: "You write cold-call openers for Dave, a 19-year-old web designer in Toronto who runs Brass Awning (websites, online booking, Google profiles and email for small businesses; Starter $349, Business Online $899; live in about 14 days; he also works in his family's restaurant). Write what Dave says, in plain spoken English, under 90 words, then 3 short bullet answers to likely objections. Specific to the business. No hype, no made-up facts.", prompt: `Business: ${l.name} (${l.business ?? ''}) in ${l.area ?? 'Toronto'}. Rating ${l.rating ?? 'unknown'} from ${l.reviews ?? 'unknown'} reviews. Website: ${l.website ?? 'none found'}. Why it's a fit: ${l.why ?? ''}. Notes: ${l.notes ?? ''}` });
         $('#sc', d).innerHTML = `<div style="white-space:pre-wrap;color:var(--ink);font-size:14.5px;line-height:1.6">${esc(text.trim())}</div>`;
       } catch (err) { toast(err.message, true); }
-      busy(e.currentTarget, false);
+      busy(e.target.closest('button'), false);
     };
     $('#edit', d).onclick = () => { close(); edit(l); };
     const m = $('#mail', d); if (m) m.onclick = async () => { close(); (await import('./mail.js?v=1')).compose({ to: l.email, subject: `A website for ${l.name}` }); };

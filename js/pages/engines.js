@@ -1,4 +1,4 @@
-import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=12';
+import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=13';
 
 const SUGGESTED = [
   ['Remotion (React videos)', 'remotion-dev/template-helloworld', 'npx remotion render HelloWorld "$OUT_DIR/video.mp4" --props="$SPEC_FILE"', 'Make videos with React components. Fork the template, build your own composition, then point this engine at your fork.'],
@@ -22,16 +22,17 @@ export async function render(v) {
   <div class="card" style="margin-top:18px"><h2>Recent renders <a class="btn ghost sm act" href="https://github.com/techbydave/brassawning/actions/workflows/render.yml" target="_blank" rel="noopener">Open on GitHub</a></h2><div class="list" id="runs"><div class="empty"><span class="spin"></span></div></div></div>`;
   load();
   $('#check').onclick = async (e) => {
-    busy(e.currentTarget, true);
+    busy(e.target.closest('button'), true);
     try { const r = await api('github', 'repo', { repo: $('#e-repo').value.trim() }); $('#e-info').innerHTML = `<b>${esc(r.name)}</b> · ${esc(r.language ?? '')} · ★ ${r.stars} · ${esc(r.description ?? '')}`; if (!$('#e-name').value) $('#e-name').value = r.name.split('/')[1]; }
     catch (err) { $('#e-info').textContent = err.message; }
-    busy(e.currentTarget, false);
+    busy(e.target.closest('button'), false);
   };
   document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { const s = SUGGESTED[+b.dataset.s]; $('#e-name').value = s[0]; $('#e-repo').value = s[1]; $('#e-cmd').value = s[2]; $('#e-notes').value = s[3]; $('#e-repo').focus(); });
   $('#ef').onsubmit = async (e) => {
     e.preventDefault();
     const row = { name: $('#e-name').value.trim(), repo: $('#e-repo').value.trim(), command: $('#e-cmd').value.trim(), notes: $('#e-notes').value.trim() || null, kind: 'video' };
     if (!/^[\w.-]+\/[\w.-]+$/.test(row.repo)) return toast('Use owner/name for the repo.', true);
+    const { data: have } = await sb.from('ba_engines').select('id').eq('repo', row.repo).eq('command', row.command); if (have?.length) return toast('That engine is already in your list.', true);
     const { error } = await sb.from('ba_engines').insert(row); if (error) return toast(error.message, true);
     toast('Engine added. Pick it in Studio > Reel.'); render(v);
   };

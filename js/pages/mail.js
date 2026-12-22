@@ -1,4 +1,4 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=12';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=13';
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 // This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).
@@ -60,17 +60,17 @@ async function open(t) {
       d.querySelectorAll('iframe.mailbody').forEach((f) => f.addEventListener('load', () => { try { f.style.height = Math.min(900, f.contentDocument.body.scrollHeight + 30) + 'px'; } catch { f.style.height = '420px'; } }));
       $('#send', d).onclick = async (ev) => {
         const text = $('#rp', d).value; if (!text.trim()) return toast('Write a reply first.', true);
-        busy(ev.currentTarget, true, 'Sending');
+        busy(ev.target.closest('button'), true, 'Sending');
         try { await api('mail', 'reply', { inbox: S.inbox, thread: t.id, email: last.id, text, idem: 'r-' + uid() }); toast('Reply sent.'); close(); load(); }
-        catch (e) { busy(ev.currentTarget, false); toast(e.message, true); }
+        catch (e) { busy(ev.target.closest('button'), false); toast(e.message, true); }
       };
       $('#aidraft', d).onclick = async (ev) => {
-        busy(ev.currentTarget, true);
+        busy(ev.target.closest('button'), true);
         try {
           const { text } = await api('ai', 'text', { max: 900, system: "You draft short, warm, plain-spoken email replies for Dave, founder of Brass Awning (a one-person web studio in Toronto that builds websites, booking, Google profiles and email for small businesses; fixed prices: Starter $349, Business Online $899, Care Plan $39/month; free 15-minute call). First person, Canadian spelling, no fluff, no sign-off name beyond 'Dave'. Never invent facts.", prompt: `Reply to this email thread. Latest message:\n\nFrom: ${addr(last.from)}\nSubject: ${t.subject}\n\n${(last.text ?? '').slice(0, 6000)}` });
           $('#rp', d).value = text.trim();
         } catch (e) { toast(e.message, true); }
-        busy(ev.currentTarget, false);
+        busy(ev.target.closest('button'), false);
       };
       d.querySelectorAll('[data-move]').forEach((b) => b.onclick = async () => { try { await api('mail', 'update', { inbox: S.inbox, thread: t.id, folder: b.dataset.move }); toast(b.dataset.move === 'trash' ? 'Moved to trash.' : 'Archived.'); close(); load(); } catch (e) { toast(e.message, true); } });
     } catch (e) { $('#msgs', d).innerHTML = setupNote(e); }
@@ -88,15 +88,15 @@ export async function compose(pre = {}) {
       <div class="row"><button class="btn" id="go">Send ${ARROW}</button><button class="btn ghost sm" id="aiw">Write with AI</button></div></div>`, (d, close) => {
     $('#aiw', d).onclick = async (ev) => {
       const ask = $('#tx', d).value.trim() || $('#su', d).value.trim(); if (!ask) return toast('Write a few words about what the email should say.', true);
-      busy(ev.currentTarget, true);
+      busy(ev.target.closest('button'), true);
       try { const { text } = await api('ai', 'text', { max: 1200, system: "You write short, friendly, plain-spoken emails for Dave, founder of Brass Awning, a one-person web studio in Toronto (websites, booking, Google profiles, email for small businesses; Starter $349, Business Online $899, Care Plan $39/month; free 15-minute call). First person, Canadian spelling, specific, no hype. Return only the email body.", prompt: ask }); $('#tx', d).value = text.trim(); }
       catch (e) { toast(e.message, true); }
-      busy(ev.currentTarget, false);
+      busy(ev.target.closest('button'), false);
     };
     $('#go', d).onclick = async (ev) => {
-      busy(ev.currentTarget, true, 'Sending');
+      busy(ev.target.closest('button'), true, 'Sending');
       try { await api('mail', 'send', { inbox: $('#from', d).value, to: $('#to', d).value, subject: $('#su', d).value, text: $('#tx', d).value, idem: 's-' + uid() }); toast('Email sent.'); close(); }
-      catch (e) { busy(ev.currentTarget, false); toast(e.message, true); }
+      catch (e) { busy(ev.target.closest('button'), false); toast(e.message, true); }
     };
   });
 }

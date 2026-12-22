@@ -1,4 +1,4 @@
-import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=12';
+import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=13';
 
 const KEYS = [
   ['gemini', 'Google Gemini (free)', 'Writes websites, posts, Reel scripts and replies. Free tier from Google AI Studio, no card needed.', 'https://aistudio.google.com/apikey', 'AIza…'],

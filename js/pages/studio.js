@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$, trashBtn, armed, removeFiles } from '../core.js?v=12';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, fmtTime, setupNote, ARROW, $, $$, trashBtn, armed, removeFiles } from '../core.js?v=13';
 
 const BRAND = `Brand: Brass Awning (brassawning.com, Instagram @brassawning). Dave, 19, Toronto, builds websites, online booking, Google Business Profiles, professional email, flyers and launch Reels for small businesses, by himself, start to finish. Fixed prices: Starter Website $349 one-time (up to 5 pages, Google profile, about 7 days); Business Online $899 one-time (up to 8 pages, booking + dashboard, professional email, flyers, about 14 days); Care Plan $39/month (hosting, small updates, monthly Google report, cancel any time). Half to start, half when happy; the client owns everything. Free 15-minute call. Real clients: Afro Continental (restaurant), RON Counselling (counselling practice), TechByDave (tech publication). Voice: plain, specific, friendly, Canadian spelling, no hype, never invent facts, numbers or testimonials.`;
 
@@ -141,7 +141,7 @@ function showPost() {
     if (key.startsWith('items.')) S.slides[i].items[+key.split('.')[1]] = el.textContent; else S.slides[i][key] = el.textContent;
   }));
   $('#redo').onclick = () => { $('#p').value = S.prompt ?? $('#p').value; makePost(); };
-  $('#dl').onclick = async (e) => { busy(e.currentTarget, true); try { const blobs = await toPNGs(); blobs.forEach((b, i) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `brassawning-${i + 1}.png`; a.click(); }); } catch (err) { toast(err.message, true); } busy(e.currentTarget, false); };
+  $('#dl').onclick = async (e) => { busy(e.target.closest('button'), true); try { const blobs = await toPNGs(); blobs.forEach((b, i) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `brassawning-${i + 1}.png`; a.click(); }); } catch (err) { toast(err.message, true); } busy(e.target.closest('button'), false); };
   wirePost(async () => {
     const blobs = await toPNGs(), urls = [];
     for (const [i, b] of blobs.entries()) urls.push(await upload(`posts/${S.id ?? S.row.id}/slide-${i + 1}-${uid().slice(0, 6)}.png`, b, 'image/png'));
