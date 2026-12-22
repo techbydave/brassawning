@@ -136,33 +136,39 @@ const ICON = {
 };
 function sphere(id, cx, cy, r, dip, tilt) {
   // plaster top, dusty-navy "dipped" base with a soft wavy edge, then one shading pass for volume
-  const y0 = cy + r * dip, a = r * 0.07, w = [];
-  for (let i = 0; i <= 8; i++) { const x = cx - r + (2 * r * i) / 8; w.push(`${x.toFixed(1)},${(y0 + Math.sin(i * 1.3 + tilt) * a + (i - 4) * tilt * r * 0.03).toFixed(1)}`); }
-  return `<g><ellipse cx="${cx}" cy="${cy + r * 0.98}" rx="${r * 0.92}" ry="${r * 0.11}" fill="#0a1124" opacity=".22" filter="url(#soft)"/>
-    <clipPath id="c${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#plaster)"/>
-    <g clip-path="url(#c${id})"><path d="M${cx - r - 4},${cy + r + 4} L${w.join(' L')} L${cx + r + 4},${cy + r + 4} Z" fill="url(#dip)"/>
-    <path d="M${cx - r - 4},${cy + r + 4} L${w.join(' L')} L${cx + r + 4},${cy + r + 4} Z" fill="url(#speck)" opacity=".55"/>
-    <rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="url(#pits)" opacity=".5"/></g>
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#shade)"/></g>`;
+  const y0 = cy + r * dip, amp = r * 0.06, n = 6, pts = [];
+  for (let i = 0; i <= n; i++) { const x = cx - r - 4 + ((2 * r + 8) * i) / n; pts.push([x, y0 + Math.sin(i * 1.7 + tilt * 3) * amp + (i - n / 2) * tilt * r * 0.035]); }
+  let d = `M${cx - r - 4},${cy + r + 4} L${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) { const [px, py] = pts[i - 1], [x, y] = pts[i]; d += ` Q${px + (x - px) / 2},${py} ${(px + x) / 2},${(py + y) / 2} T${x},${y}`; }
+  d += ` L${cx + r + 4},${cy + r + 4} Z`;
+  const f = (v) => v.toFixed(1);
+  return `<g><ellipse cx="${f(cx)}" cy="${f(cy + r * 0.97)}" rx="${f(r * 0.9)}" ry="${f(r * 0.1)}" fill="#0a1124" opacity=".2" filter="url(#soft)"/>
+    <clipPath id="c${id}"><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}"/></clipPath>
+    <circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="url(#plaster)"/>
+    <g clip-path="url(#c${id})"><path d="${d}" fill="url(#dip)"/><path d="${d}" fill="url(#speck)" opacity=".45"/>
+    <rect x="${f(cx - r)}" y="${f(cy - r)}" width="${f(2 * r)}" height="${f(2 * r)}" fill="url(#pits)" opacity=".45"/></g>
+    <circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="url(#shade)"/></g>`;
 }
-const SCENE = `<svg class="scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs>
+const SCENE_DEFS = `<defs>
     <radialGradient id="plaster" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#eef0f3"/><stop offset=".8" stop-color="#cdd2da"/><stop offset="1" stop-color="#aab1be"/></radialGradient>
-    <linearGradient id="dip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a86a3"/><stop offset=".35" stop-color="#4d5a7c"/><stop offset="1" stop-color="#2a3554"/></linearGradient>
+    <linearGradient id="dip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3acc0"/><stop offset=".3" stop-color="#7d88a3"/><stop offset="1" stop-color="#4b5778"/></linearGradient>
     <radialGradient id="shade" cx=".38" cy=".32" r=".72"><stop offset=".55" stop-color="#0a1124" stop-opacity="0"/><stop offset=".9" stop-color="#0a1124" stop-opacity=".22"/><stop offset="1" stop-color="#0a1124" stop-opacity=".38"/></radialGradient>
     <filter id="soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="14"/></filter>
     <filter id="sn"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .93 0 0 0 0 .94 0 0 0 0 .97 0 0 0 7 -4.6"/></filter>
     <pattern id="speck" width="220" height="220" patternUnits="userSpaceOnUse"><rect width="220" height="220" filter="url(#sn)"/></pattern>
     <filter id="pn"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 .42 0 0 0 0 .46 0 0 0 0 .54 0 0 0 9 -7.4"/></filter>
     <pattern id="pits" width="300" height="300" patternUnits="userSpaceOnUse"><rect width="300" height="300" filter="url(#pn)"/></pattern>
-    <linearGradient id="sill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  </defs>
-  <rect x="0" y="578" width="1600" height="6" fill="url(#sill)"/>
-  ${sphere('a', 420, 500, 250, 0.22, 0.4)}
-  ${sphere('b', 1250, 720, 340, 0.18, -0.3)}
-  ${sphere('c', 230, 860, 195, 0.12, 0.9)}
-</svg><div class="grain"></div>`;
+      </defs>`;
+function scene() {
+  const W = Math.max(320, innerWidth), H = Math.max(480, innerHeight);
+  const rB = Math.min(W * 0.55, H * 0.5), rA = Math.min(W * 0.4, H * 0.3), rC = Math.min(W * 0.3, H * 0.22);
+  return `<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${SCENE_DEFS}
+    ${sphere('a', W * 0.2, H * 0.4, rA, 0.34, 0.4)}
+    ${sphere('b', W * 0.82, H * 0.8, rB, 0.3, -0.3)}
+    ${sphere('c', W * 0.12, H * 0.92, rC, 0.26, 0.8)}</svg><div class="grain"></div>`;
+}
+let sceneTimer;
+addEventListener('resize', () => { clearTimeout(sceneTimer); sceneTimer = setTimeout(() => { const el = document.querySelector('.login'); if (!el) return; el.querySelector('.scene')?.remove(); el.querySelector('.grain')?.remove(); el.insertAdjacentHTML('afterbegin', scene()); }, 150); });
 
 function clockText() {
   const d = new Date();
@@ -173,7 +179,7 @@ let clockTimer;
 function loginFrame(inner) {
   clearInterval(clockTimer);
   const c = clockText();
-  $('#app').innerHTML = `<main class="login">${SCENE}<div class="stack">
+  $('#app').innerHTML = `<main class="login">${scene()}<div class="stack">
     <section class="glass" aria-labelledby="wl">
       <div class="brand"><img src="assets/mark-navy.svg" alt="">Brass Awning</div>
       ${inner}
@@ -184,7 +190,7 @@ function loginFrame(inner) {
     </section></div></main>`;
   clockTimer = setInterval(() => { const n = clockText(); const t = $('#clk'), dd = $('#cld'); if (!t) return clearInterval(clockTimer); t.textContent = n.t; dd.textContent = `${n.d} · Toronto`; }, 15000);
 }
-const enterBtn = (label) => `<button class="enter" type="submit"><span class="lbl">${label}<span class="chev" aria-hidden="true"><i>›</i><i>›</i><i>›</i></span></span><span class="blob" aria-hidden="true"><b>${ICON.go}</b></span></button>`;
+const enterBtn = (label) => `<button class="enter" type="submit"><span class="lbl">${label}<span class="chev" aria-hidden="true"><i>&gt;</i><i>&gt;</i><i>&gt;</i></span></span><span class="blob" aria-hidden="true"><b>${ICON.go}</b></span></button>`;
 const enterBusy = (b, on) => { b.disabled = on; b.querySelector('b').innerHTML = on ? '<span class="spin"></span>' : ICON.go; };
 
 function login(msg = '', ok = false) {
