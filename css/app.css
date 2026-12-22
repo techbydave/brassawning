@@ -25,7 +25,7 @@ a{color:var(--n600)}
   background:radial-gradient(80% 60% at 22% 0%,#f3f5f8 0%,rgba(243,245,248,0) 65%),linear-gradient(180deg,#dde1e7 0%,#ccd2db 100%)}
 .login .scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .login .grain{position:absolute;inset:0;pointer-events:none;opacity:.32;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .58 0 0 0 0 .64 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
-.login .stack{position:relative;width:min(452px,100%);min-width:0;display:grid;gap:14px;animation:rise .9s var(--ease) both}
+.login .stack{position:relative;width:min(452px,100%);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;animation:rise .9s var(--ease) both}
 @keyframes rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
 .glass{position:relative;border-radius:34px;padding:38px 38px 34px;background:linear-gradient(160deg,rgba(247,248,250,.72),rgba(226,230,236,.48));
   -webkit-backdrop-filter:blur(26px) saturate(1.15);backdrop-filter:blur(26px) saturate(1.15);border:1px solid rgba(255,255,255,.7);
@@ -43,7 +43,7 @@ a{color:var(--n600)}
 .pill-in:focus-within{background:rgba(255,255,255,.62);box-shadow:inset 0 1px 2px rgba(10,17,36,.06),0 0 0 2px rgba(28,42,82,.2)}
 .pill-in .ic{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,#fff,#eef0f4);box-shadow:0 2px 6px rgba(10,17,36,.08),inset 0 1px 0 #fff;color:var(--ink)}
 .pill-in .ic svg{width:20px;height:20px}
-.pill-in input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font-size:15.5px;font-weight:500;color:var(--ink);letter-spacing:-.01em}
+.pill-in input{flex:1;min-width:0;width:100%;height:100%;border:0;background:none;outline:none;font-size:15.5px;font-weight:500;color:var(--ink);letter-spacing:-.01em}
 .pill-in input::placeholder{color:#4a5266;opacity:.9;font-weight:500}
 .pill-in .forgot{flex:none;height:48px;padding:0 22px;border:0;border-radius:var(--pill);background:linear-gradient(180deg,#fff,#f1f3f6);box-shadow:0 2px 6px rgba(10,17,36,.08),inset 0 1px 0 #fff;font-size:14px;font-weight:500;cursor:pointer;color:var(--ink)}
 .pill-in .forgot:hover{background:#fff}
