@@ -160,8 +160,8 @@ const grid=new THREE.GridHelper(16,20,'${L.draw}','${L.draw}');grid.material.tra
 function size(){const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}size();new ResizeObserver(function(){size();draw()}).observe(stage);
 let built=0,t0=performance.now(),tx=0,cx=0,scrollR=0,raf=0;const total=segs.length*2;
 function draw(){r.render(sc,cam)}
-function tick(now){raf=0;built=Math.min(total,Math.floor(((now-t0)/2600)*total));geo.setDrawRange(0,built);cx+=(tx+scrollR-cx)*.08;grp.rotation.y=-.35+cx;draw();if(built<total||Math.abs(tx+scrollR-cx)>.001)raf=requestAnimationFrame(tick)}
-stage.classList.add('live');raf=requestAnimationFrame(tick);
+function tick(now){raf=0;if(!stage.classList.contains('live'))stage.classList.add('live');built=Math.min(total,Math.floor(((now-t0)/2600)*total));geo.setDrawRange(0,built);cx+=(tx+scrollR-cx)*.08;grp.rotation.y=-.35+cx;draw();if(built<total||Math.abs(tx+scrollR-cx)>.001)raf=requestAnimationFrame(tick)}
+raf=requestAnimationFrame(tick);
 addEventListener('pointermove',function(ev){tx=(ev.clientX/innerWidth-.5)*.5;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 addEventListener('scroll',function(){scrollR=Math.min(1,scrollY/innerHeight)*.6;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 }catch(err){document.getElementById('stage').classList.remove('live')}})()}

@@ -220,9 +220,11 @@ var tabs=[].slice.call(doc.querySelectorAll('[data-tabs] a'));if(tabs.length&&'I
 ${extra}
 function go(){var g=window.gsap;if(!g||!root.classList.contains('m')){root.classList.remove('m');return}
 if(window.ScrollTrigger)g.registerPlugin(ScrollTrigger);if(window.SplitText)g.registerPlugin(SplitText);
-try{${motion}}catch(err){}
-var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}
-root.classList.remove('m')}
+var ctx=g.context(function(){try{${motion}}catch(err){}
+var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}});
+root.classList.remove('m');
+// safety net: if the page is not drawing frames (opened in a background tab, a frozen preview), undo every entrance so nothing stays hidden
+var t0=g.ticker.time;setTimeout(function(){if(g.ticker.time-t0<.5){ctx.revert();root.classList.add('still')}},2600)}
 if(doc.readyState==='complete')go();else addEventListener('load',go);
 setTimeout(function(){if(root.classList.contains('m')){root.classList.remove('m')}},3500);
 })();

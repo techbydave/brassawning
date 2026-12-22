@@ -211,11 +211,13 @@ ml.addEventListener('pointermove',function(ev){var it=ev.target.closest('.mi[dat
 ml.addEventListener('pointerleave',function(){pk.classList.remove('on')})}
 function go(){var g=window.gsap;if(!g||!root.classList.contains('m')){root.classList.remove('m');return}
 if(window.ScrollTrigger)g.registerPlugin(ScrollTrigger);if(window.SplitText)g.registerPlugin(SplitText);
-try{g.from('.hx-photo img',{scale:1.14,duration:2.2,ease:'expo.out'});
+var ctx=g.context(function(){try{g.from('.hx-photo img',{scale:1.14,duration:2.2,ease:'expo.out'});
 var nm=document.querySelector('.hx-name,.hp h1');if(nm&&window.SplitText){var sp=SplitText.create(nm,{type:'words,lines',mask:'lines'});g.from(sp.words,{yPercent:115,duration:1.15,ease:'expo.out',stagger:.07,delay:.1})}
 g.from('.hx .lead,.hx .acts,.hp .lead,.hp .acts,.card-menu',{autoAlpha:0,y:14,duration:.9,ease:'expo.out',stagger:.08,delay:.45});}catch(err){}
-var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}
-root.classList.remove('m')}
+var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}});
+root.classList.remove('m');
+// safety net: if the page is not drawing frames (opened in a background tab, a frozen preview), undo every entrance so nothing stays hidden
+var t0=g.ticker.time;setTimeout(function(){if(g.ticker.time-t0<.5){ctx.revert();root.classList.add('still')}},2600)}
 if(doc.readyState==='complete')go();else addEventListener('load',go);
 setTimeout(function(){if(root.classList.contains('m')){root.classList.remove('m')}},3500);
 })();

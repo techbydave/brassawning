@@ -185,10 +185,12 @@ nx.onclick=function(){show(Math.min(4,st+1))};bk.onclick=function(){show(Math.ma
 [].forEach.call(document.querySelectorAll('.ba'),function(b){var r=b.querySelector('input');function s(){b.style.setProperty('--x',r.value+'%')}r.addEventListener('input',s);s()});
 function go(){var g=window.gsap;if(!g||!root.classList.contains('m')){root.classList.remove('m');return}
 if(window.ScrollTrigger)g.registerPlugin(ScrollTrigger);if(window.SplitText)g.registerPlugin(SplitText);
-try{var tl=g.timeline({delay:.35});tl.set('.wall .squeegee',{opacity:1}).fromTo('.wall .squeegee',{left:'-6%'},{left:'104%',duration:1.5,ease:'power2.inOut'}).fromTo('.wall .dust',{clipPath:'inset(0 0 0 0%)'},{clipPath:'inset(0 0 0 100%)',duration:1.5,ease:'power2.inOut'},'<').to('.wall .squeegee',{opacity:0,duration:.2}).fromTo('.wall .glint',{xPercent:-100},{xPercent:100,duration:1.1,ease:'power1.inOut'},'-=.1');
+var ctx=g.context(function(){try{var tl=g.timeline({delay:.35});tl.set('.wall .squeegee',{opacity:1}).fromTo('.wall .squeegee',{left:'-6%'},{left:'104%',duration:1.5,ease:'power2.inOut'}).fromTo('.wall .dust',{clipPath:'inset(0 0 0 0%)'},{clipPath:'inset(0 0 0 100%)',duration:1.5,ease:'power2.inOut'},'<').to('.wall .squeegee',{opacity:0,duration:.2}).fromTo('.wall .glint',{xPercent:-100},{xPercent:100,duration:1.1,ease:'power1.inOut'},'-=.1');
 g.from('.hero h1,.hero .sub,.hero .acts,.hero .trust',{autoAlpha:0,y:16,duration:.9,ease:'expo.out',stagger:.08});}catch(err){}
-var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}
-root.classList.remove('m')}
+var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}});
+root.classList.remove('m');
+// safety net: if the page is not drawing frames (opened in a background tab, a frozen preview), undo every entrance so nothing stays hidden
+var t0=g.ticker.time;setTimeout(function(){if(g.ticker.time-t0<.5){ctx.revert();root.classList.add('still')}},2600)}
 if(doc.readyState==='complete')go();else addEventListener('load',go);
 setTimeout(function(){if(root.classList.contains('m')){root.classList.remove('m')}},3500);
 })();

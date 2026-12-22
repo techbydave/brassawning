@@ -167,8 +167,8 @@ const grid=new THREE.GridHelper(16,20,'#9cc3e6','#9cc3e6');grid.material.transpa
 function size(){const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}size();new ResizeObserver(function(){size();draw()}).observe(stage);
 let built=0,t0=performance.now(),tx=0,cx=0,scrollR=0,raf=0;const total=segs.length*2;
 function draw(){r.render(sc,cam)}
-function tick(now){raf=0;built=Math.min(total,Math.floor(((now-t0)/2600)*total));geo.setDrawRange(0,built);cx+=(tx+scrollR-cx)*.08;grp.rotation.y=-.35+cx;draw();if(built<total||Math.abs(tx+scrollR-cx)>.001)raf=requestAnimationFrame(tick)}
-stage.classList.add('live');raf=requestAnimationFrame(tick);
+function tick(now){raf=0;if(!stage.classList.contains('live'))stage.classList.add('live');built=Math.min(total,Math.floor(((now-t0)/2600)*total));geo.setDrawRange(0,built);cx+=(tx+scrollR-cx)*.08;grp.rotation.y=-.35+cx;draw();if(built<total||Math.abs(tx+scrollR-cx)>.001)raf=requestAnimationFrame(tick)}
+raf=requestAnimationFrame(tick);
 addEventListener('pointermove',function(ev){tx=(ev.clientX/innerWidth-.5)*.5;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 addEventListener('scroll',function(){scrollR=Math.min(1,scrollY/innerHeight)*.6;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 }catch(err){document.getElementById('stage').classList.remove('live')}})()}
@@ -194,9 +194,11 @@ var tabs=[].slice.call(doc.querySelectorAll('[data-tabs] a'));if(tabs.length&&'I
 [].forEach.call(document.querySelectorAll('.ba'),function(b){var r=b.querySelector('input');function s(){b.style.setProperty('--x',r.value+'%')}r.addEventListener('input',s);s()});
 function go(){var g=window.gsap;if(!g||!root.classList.contains('m')){root.classList.remove('m');return}
 if(window.ScrollTrigger)g.registerPlugin(ScrollTrigger);if(window.SplitText)g.registerPlugin(SplitText);
-try{g.from('.hero h1,.hero .sub,.hero .acts',{autoAlpha:0,y:18,duration:.9,ease:'expo.out',stagger:.08});}catch(err){}
-var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}
-root.classList.remove('m')}
+var ctx=g.context(function(){try{g.from('.hero h1,.hero .sub,.hero .acts',{autoAlpha:0,y:18,duration:.9,ease:'expo.out',stagger:.08});}catch(err){}
+var items=g.utils.toArray('[data-rv]');if(window.ScrollTrigger&&items.length){g.set(items,{autoAlpha:0,y:18});ScrollTrigger.batch(items,{start:'top 90%',once:true,onEnter:function(b){g.to(b,{autoAlpha:1,y:0,duration:.8,ease:'expo.out',stagger:.07,overwrite:true})}})}});
+root.classList.remove('m');
+// safety net: if the page is not drawing frames (opened in a background tab, a frozen preview), undo every entrance so nothing stays hidden
+var t0=g.ticker.time;setTimeout(function(){if(g.ticker.time-t0<.5){ctx.revert();root.classList.add('still')}},2600)}
 if(doc.readyState==='complete')go();else addEventListener('load',go);
 setTimeout(function(){if(root.classList.contains('m')){root.classList.remove('m')}},3500);
 })();
