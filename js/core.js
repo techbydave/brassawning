@@ -44,8 +44,8 @@ export async function aiStream(body, onText) {
   for (;;) { const { value, done } = await reader.read(); if (done) break; text += dec.decode(value, { stream: true }); onText?.(text); }
   return text;
 }
-// Which AI writes: 'auto' (Claude, then NVIDIA, then Gemini), 'claude' or 'nvidia'. Chosen in Settings.
-export function aiEngine() { try { return localStorage.getItem('ba-engine') || 'auto'; } catch { return 'auto'; } }
+// Which free AI goes first: 'auto', 'gemini', 'groq', 'nvidia' or 'openrouter'. Chosen in Settings; the others are backups.
+export function aiEngine() { try { const v = localStorage.getItem('ba-engine'); return ['gemini', 'groq', 'nvidia', 'openrouter'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
 export function setAiEngine(v) { try { localStorage.setItem('ba-engine', v); } catch { /* private mode */ } }
 export async function ai(system, prompt, opts = {}) { return (await api('ai', 'text', { system, prompt, engine: aiEngine(), ...opts })).text; }
 export function parseJSON(text) {
@@ -142,7 +142,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=7`);
+    const mod = await import(`./pages/${known}.js?v=8`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });

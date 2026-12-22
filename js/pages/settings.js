@@ -1,24 +1,26 @@
-import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=8';
+import { api, esc, header, toast, busy, setupNote, ARROW, $, aiEngine, setAiEngine } from '../core.js?v=9';
 
 const KEYS = [
-  ['anthropic', 'Claude (Anthropic API key)', 'Writes websites, posts, Reel scripts and replies. Best quality.', 'https://console.anthropic.com/settings/keys', 'sk-ant-…'],
-  ['nvidia', 'NVIDIA Nemotron (free API key)', 'Nemotron 3 Ultra from build.nvidia.com. Writes posts, scripts, replies and websites. Text only, so photos you add are not read.', 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b', 'nvapi-…'],
+  ['gemini', 'Google Gemini (free)', 'Writes websites, posts, Reel scripts and replies. Free tier from Google AI Studio, no card needed.', 'https://aistudio.google.com/apikey', 'AIza…'],
+  ['groq', 'Groq (free)', 'Very fast open models (GPT-OSS, Llama). Free plan, no card. Used when Gemini is busy.', 'https://console.groq.com/keys', 'gsk_…'],
+  ['nvidia', 'NVIDIA Nemotron (free)', 'Nemotron 3 Ultra from build.nvidia.com. A third free backup.', 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b', 'nvapi-…'],
+  ['openrouter', 'OpenRouter (free models)', 'One key for many free models (50 requests a day free). The last backup.', 'https://openrouter.ai/settings/keys', 'sk-or-…'],
+  ['google_places', 'Google Places (optional)', 'Lets the site builder read address, phone, hours and rating from a Google Business Profile link. Needs a Google Cloud project with billing on; the monthly free allowance covers normal use.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'AIza…'],
   ['zernio', 'Zernio (Brass Awning workspace)', 'Posts and schedules to @brassawning on Instagram and to LinkedIn. Use a key from the Zernio account that has Brass Awning connected.', 'https://zernio.com/dashboard/api-keys', 'sk_…'],
   ['github', 'GitHub token', 'Creates repos for the sites you build and starts video renders. Fine-grained token with Contents, Administration, Pages and Actions set to Read and write.', 'https://github.com/settings/personal-access-tokens/new', 'github_pat_…'],
   ['resend', 'Resend (full access key)', 'Reads and sends your email. Already set for your other dashboard; only change it if mail stops working.', 'https://resend.com/api-keys', 're_…'],
-  ['gemini', 'Google Gemini (backup AI)', 'Used when no Claude key is set. Free tier.', 'https://aistudio.google.com/apikey', 'AIza…'],
 ];
 
 export async function render(v) {
   v.innerHTML = header('Settings', 'Connect your accounts. Keys are stored on the server and never shown again.') + `<div class="card" style="margin-bottom:18px"><h2>Which AI writes</h2><p class="small muted" style="margin:6px 0 12px">Used by the site builder, Studio, Mail and call scripts on this device.</p>
-      <div class="tabs" id="eng" role="radiogroup" aria-label="Which AI writes">${[['auto', 'Automatic'], ['claude', 'Claude'], ['nvidia', 'NVIDIA Nemotron']].map(([k, l]) => `<button type="button" role="radio" data-e="${k}" aria-checked="${aiEngine() === k}" class="${aiEngine() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="tabs" id="eng" role="radiogroup" aria-label="Which AI writes">${[['auto', 'Automatic'], ['gemini', 'Gemini'], ['groq', 'Groq'], ['nvidia', 'NVIDIA'], ['openrouter', 'OpenRouter']].map(([k, l]) => `<button type="button" role="radio" data-e="${k}" aria-checked="${aiEngine() === k}" class="${aiEngine() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="small muted" style="margin:10px 0 0" id="engnote"></p></div>
     <div class="grid" id="keys"><div class="empty"><span class="spin"></span></div></div>
     <div class="card" style="margin-top:18px"><h2>Connected social accounts</h2><div id="accs" class="list"><div class="empty"><span class="spin"></span></div></div></div>
     <div class="card" style="margin-top:18px"><h2>Website visit tracker</h2><p class="small muted" style="margin:0">Already on brassawning.com. To count visits on another site you own, paste this before <code>&lt;/body&gt;</code> and add the site's address to the tracker's allowed list.</p>
       <div class="code" style="margin-top:10px">&lt;script async src="https://dashboard.brassawning.com/t.js"&gt;&lt;/script&gt;</div></div>`;
-  const note = { auto: 'Uses Claude when its key is set, then NVIDIA, then Gemini.', claude: 'Always Claude. Best for full websites and reading your photos.', nvidia: 'Always NVIDIA Nemotron. Free, text only.' };
-  const paint = () => { $('#eng').querySelectorAll('button').forEach((b) => { const on = b.dataset.e === aiEngine(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); $('#engnote').textContent = note[aiEngine()]; };
+  const note = { auto: 'Tries Gemini, then Groq, then NVIDIA, then OpenRouter, using whichever keys you have saved.', gemini: 'Gemini first, then the others if it is busy.', groq: 'Groq first (fastest), then the others.', nvidia: 'NVIDIA Nemotron first, then the others.', openrouter: 'OpenRouter free models first, then the others.' };
+  const paint = () => { $('#eng').querySelectorAll('button').forEach((b) => { const on = b.dataset.e === aiEngine(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); $('#engnote').textContent = note[aiEngine()] ?? note.auto; };
   $('#eng').onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; setAiEngine(b.dataset.e); paint(); toast('AI set to ' + b.textContent + '.'); };
   paint();
   let st;

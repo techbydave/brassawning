@@ -1,5 +1,5 @@
 // Supabase Edge Function: ba  (powers dashboard.brassawning.com)
-// One door for everything the dashboard does on the server: mail (Resend), AI (Claude or NVIDIA Nemotron, Gemini as backup),
+// One door for everything the dashboard does on the server: mail (Resend), AI (free providers: Gemini, Groq, NVIDIA, OpenRouter), importing a business from its listing links,
 // posting (Zernio, Brass Awning workspace), GitHub (new site repos, video renders) and the key store.
 // Only signed-in dashboard admins (public.is_admin()) get in. Keys stay here; the browser never sees them.
 
@@ -8,7 +8,7 @@ const ORIGINS = (Deno.env.get("BA_ORIGINS") ??
 const SB = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ZERNIO = "https://zernio.com/api/v1", RESEND = "https://api.resend.com", GH = "https://api.github.com";
 const RENDER_REPO = "techbydave/brassawning";
-const KEY_NAMES = ["anthropic", "nvidia", "gemini", "zernio", "github", "resend", "elevenlabs"];
+const KEY_NAMES = ["gemini", "groq", "nvidia", "openrouter", "google_places", "zernio", "github", "resend", "elevenlabs"];
 
 class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const cors = (req: Request) => {
@@ -19,7 +19,7 @@ const json = (b: unknown, s: number, h: Record<string, string>) => new Response(
 const rest = (path: string, init: RequestInit = {}) => fetch(`${SB}/rest/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
 // ---------- keys: Settings first, then project secrets ----------
-const ENV: Record<string, string[]> = { anthropic: ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"], nvidia: ["NVIDIA_API_KEY"], gemini: ["GEMINI_API_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
+const ENV: Record<string, string[]> = { gemini: ["GEMINI_API_KEY"], groq: ["GROQ_API_KEY"], nvidia: ["NVIDIA_API_KEY"], openrouter: ["OPENROUTER_API_KEY"], google_places: ["GOOGLE_PLACES_API_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
 let keyCache: Record<string, string> | null = null;
 async function key(name: string) {
   if (!keyCache) {
@@ -101,107 +101,199 @@ async function mail(p: any) {
   throw new Bad("Unknown mail action.");
 }
 
-// ---------- AI ----------
-const MODELS: Record<string, string> = { fast: "claude-sonnet-5-5", best: "claude-opus-5-5" };
-async function claude(system: string, prompt: string, max: number, model: string, stream: boolean, images: string[] = []) {
-  const k = await key("anthropic");
-  if (!k) return null;
-  const content: any[] = images.slice(0, 6).map((u) => ({ type: "image", source: { type: "url", url: u } }));
-  content.push({ type: "text", text: prompt });
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODELS[model] ?? MODELS.fast, max_tokens: max, system, stream, messages: [{ role: "user", content }] }),
-  });
-  if (!r.ok) {
-    const t = await r.text();
-    throw new Bad(r.status === 401 ? "Claude refused the API key. Check it in Settings." : r.status === 429 ? "Claude is rate-limited right now. Try again in a minute." : `Claude error ${r.status}: ${t.slice(0, 200)}`, 502);
+// ---------- AI: free providers only, tried in order until one answers ----------
+// Gemini (Google AI Studio free tier), Groq (free plan), NVIDIA build (free endpoint), OpenRouter (:free models).
+type Msg = { system: string; prompt: string; max: number; json: boolean };
+const PROVIDERS = ["gemini", "groq", "nvidia", "openrouter"] as const;
+async function oaiChat(url: string, k: string, models: string[], m: Msg, extra: Record<string, unknown> = {}, signal?: AbortSignal) {
+  let last = "";
+  for (const model of models) {
+    const r = await fetch(url, {
+      method: "POST", signal,
+      headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", "HTTP-Referer": "https://dashboard.brassawning.com", "X-Title": "Brass Awning" },
+      body: JSON.stringify({ model, max_tokens: m.max, temperature: 0.7, messages: [...(m.system ? [{ role: "system", content: m.system }] : []), { role: "user", content: m.prompt }], ...(m.json ? { response_format: { type: "json_object" } } : {}), ...extra }),
+    });
+    if (r.ok) { const d = await r.json(); return String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, ""); }
+    last = `${r.status} ${(await r.text()).slice(0, 160)}`;
+    if (r.status === 401 || r.status === 403) break; // bad key: no point trying the next model
   }
-  return r;
+  throw new Error(last);
 }
-async function gemini(system: string, prompt: string, max: number) {
-  const k = await need("gemini", "AI");
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
-    method: "POST", headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: max } }),
-  });
-  if (!r.ok) throw new Bad(r.status === 429 ? "Gemini's free limit is used up for now." : `Gemini error ${r.status}`, 502);
-  const d = await r.json();
-  return (d.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
-}
-// NVIDIA Nemotron (OpenAI-compatible endpoint). Text only.
-const NV_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
-async function nvidia(system: string, prompt: string, max: number, stream: boolean) {
-  const k = await key("nvidia");
-  if (!k) return null;
-  const messages = [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }];
-  const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", Accept: stream ? "text/event-stream" : "application/json" },
-    body: JSON.stringify({ model: NV_MODEL, messages, max_tokens: Math.min(max, 16384), temperature: 0.6, top_p: 0.95, stream, chat_template_kwargs: { enable_thinking: false } }),
-  });
-  if (!r.ok) {
-    const t = await r.text();
-    throw new Bad(r.status === 401 || r.status === 403 ? "NVIDIA refused the API key. Check it in Settings." : r.status === 429 ? "NVIDIA's free limit is busy right now. Try again in a minute." : `NVIDIA error ${r.status}: ${t.slice(0, 200)}`, 502);
+async function callProvider(name: string, k: string, m: Msg, signal: AbortSignal) {
+  if (name === "gemini") {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
+      method: "POST", signal, headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: m.system }] }, contents: [{ role: "user", parts: [{ text: m.prompt }] }], generationConfig: { maxOutputTokens: m.max, temperature: 0.7, ...(m.json ? { responseMimeType: "application/json" } : {}) } }),
+    });
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+    const d = await r.json();
+    return (d.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? "").join("");
   }
-  return r;
+  if (name === "groq") return oaiChat("https://api.groq.com/openai/v1/chat/completions", k, ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"], m, {}, signal);
+  if (name === "nvidia") return oaiChat("https://integrate.api.nvidia.com/v1/chat/completions", k, ["nvidia/nemotron-3-ultra-550b-a55b"], { ...m, max: Math.min(m.max, 16384) }, { chat_template_kwargs: { enable_thinking: false } }, signal);
+  return oaiChat("https://openrouter.ai/api/v1/chat/completions", k, ["openrouter/free"], m, {}, signal);
 }
-const noThink = (t: string) => t.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
-// Which AI writes: "claude", "nvidia", or "auto" (Claude, then NVIDIA, then Gemini).
-async function pick(p: any, max: number, stream: boolean) {
-  const system = String(p.system ?? "").slice(0, 40000), prompt = String(p.prompt ?? "").slice(0, 60000);
-  if (!prompt.trim()) throw new Bad("Write a prompt first.");
-  const images = Array.isArray(p.images) ? p.images : [];
-  const want = p.engine === "nvidia" || p.engine === "claude" ? p.engine : "auto";
-  if (want !== "nvidia") { const r = await claude(system, prompt, max, p.model, stream, images); if (r) return { kind: "claude", r, system, prompt }; if (want === "claude") throw new Bad("No Claude key yet. Add one in Settings, or switch the AI to NVIDIA.", 503); }
-  const r = await nvidia(system, prompt, max, stream); if (r) return { kind: "nvidia", r, system, prompt };
-  if (want === "nvidia") throw new Bad("No NVIDIA key yet. Add one in Settings.", 503);
-  return { kind: "gemini", r: null, system, prompt };
-}
+const LABEL: Record<string, string> = { gemini: "Gemini", groq: "Groq", nvidia: "NVIDIA", openrouter: "OpenRouter" };
 async function aiText(p: any) {
-  const max = Math.min(Math.max(Number(p.max) || 4000, 200), 32000);
-  const g = await pick(p, max, false);
-  if (g.kind === "claude") { const d = await g.r!.json(); return { text: (d.content ?? []).map((c: any) => c.text ?? "").join(""), engine: "claude" }; }
-  if (g.kind === "nvidia") { const d = await g.r!.json(); return { text: noThink(d.choices?.[0]?.message?.content ?? ""), engine: "nvidia" }; }
-  return { text: await gemini(g.system, g.prompt, Math.min(max, 8000)), engine: "gemini" };
+  const m: Msg = { system: String(p.system ?? "").slice(0, 40000), prompt: String(p.prompt ?? "").slice(0, 80000), max: Math.min(Math.max(Number(p.max) || 4000, 200), 16000), json: !!p.json };
+  if (!m.prompt.trim()) throw new Bad("Write a prompt first.");
+  const want = PROVIDERS.includes(p.engine) ? [p.engine, ...PROVIDERS.filter((x) => x !== p.engine)] : [...PROVIDERS];
+  const errors: string[] = []; const t0 = Date.now();
+  for (const name of want) {
+    const k = await key(name); if (!k) continue;
+    const left = 140000 - (Date.now() - t0); if (left < 15000) break;
+    try {
+      const text = await callProvider(name, k, m, AbortSignal.timeout(Math.min(left - 5000, 100000)));
+      if (text.trim()) return { text, engine: name };
+      errors.push(`${LABEL[name]}: empty answer`);
+    } catch (e) { errors.push(`${LABEL[name]}: ${e instanceof Error ? e.message : e}`.slice(0, 200)); }
+  }
+  if (!errors.length) throw new Bad("No AI key yet. Add a free Gemini, Groq, NVIDIA or OpenRouter key in Settings.", 503);
+  throw new Bad(`Every AI provider failed. ${errors.join(" · ")}`, 502);
 }
-// Streams plain text back to the browser as the AI writes it (long outputs like whole websites).
+// Kept for older screens: returns the whole answer at once.
 async function aiStream(p: any, h: Record<string, string>) {
-  const max = Math.min(Math.max(Number(p.max) || 16000, 200), 32000);
-  const g = await pick(p, max, true);
-  const head = { ...h, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-AI-Engine": g.kind, "Access-Control-Expose-Headers": "X-AI-Engine" };
-  if (g.kind === "gemini") return new Response(await gemini(g.system, g.prompt, 8000), { headers: head });
-  const dec = new TextDecoder(), enc = new TextEncoder(), r = g.r!;
-  const out = new ReadableStream({
-    async start(ctrl) {
-      const reader = r.body!.getReader(); let buf = "", inThink = false;
-      const push = (t: string) => {
-        // drop any <think>…</think> the model streams before its answer
-        let x = t;
-        if (inThink) { const e = x.indexOf("</think>"); if (e < 0) return; x = x.slice(e + 8); inThink = false; }
-        const s = x.indexOf("<think>"); if (s >= 0) { const e = x.indexOf("</think>", s); if (e < 0) { inThink = true; x = x.slice(0, s); } else x = x.slice(0, s) + x.slice(e + 8); }
-        if (x) ctrl.enqueue(enc.encode(x));
-      };
-      try {
-        for (;;) {
-          const { value, done } = await reader.read(); if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let i; while ((i = buf.indexOf("\n")) >= 0) {
-            const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-            if (!line.startsWith("data:")) continue;
-            const data = line.slice(5).trim(); if (data === "[DONE]") continue;
-            try {
-              const ev = JSON.parse(data);
-              if (g.kind === "claude") { if (ev.type === "content_block_delta" && ev.delta?.text) ctrl.enqueue(enc.encode(ev.delta.text)); if (ev.type === "error") ctrl.enqueue(enc.encode(`\n<!-- AI error: ${ev.error?.message ?? "unknown"} -->`)); }
-              else { const t = ev.choices?.[0]?.delta?.content; if (t) push(t); }
-            } catch { /* keep going */ }
-          }
-        }
-      } finally { ctrl.close(); }
-    },
-  });
-  return new Response(out, { headers: head });
+  const r = await aiText(p);
+  return new Response(r.text, { headers: { ...h, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-AI-Engine": r.engine, "Access-Control-Expose-Headers": "X-AI-Engine" } });
 }
+
+// ---------- import a business from its own listing links ----------
+// Uber Eats publishes schema.org Restaurant data (name, address, phone, hours, rating, full menu with prices)
+// plus a catalog with item photos. Other pages: schema.org data, Open Graph, embedded app data, then AI on the page text.
+// Google Maps links: the place name and position come from the link; details need a Google Places key.
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const unesc = (s: string) => s.replace(/\\u0022/g, '"').replace(/\\u0026/g, "&").replace(/\\u003C/g, "<").replace(/\\u003E/g, ">").replace(/\\u002F/g, "/");
+const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+// only fetch public web addresses (never this server's own network)
+const isPublic = (u: string) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !/^(localhost|0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|metadata)/i.test(x.hostname) && x.hostname.includes("."); } catch { return false; } };
+function ldBlocks(html: string) {
+  const out: any[] = [];
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { const j = JSON.parse(m[1]); (Array.isArray(j) ? j : j["@graph"] ?? [j]).forEach((x: any) => out.push(x)); } catch { /* skip broken block */ }
+  }
+  return out;
+}
+function hoursFromLd(spec: any): string[] {
+  const by: Record<string, string[]> = {};
+  for (const s of Array.isArray(spec) ? spec : spec ? [spec] : []) {
+    const days = (Array.isArray(s.dayOfWeek) ? s.dayOfWeek : [s.dayOfWeek]).map((d: string) => String(d ?? "").split("/").pop());
+    const t = (x: string) => { const [h, mi] = String(x ?? "").split(":").map(Number); if (Number.isNaN(h)) return x; const ap = h >= 12 ? "pm" : "am"; const hh = h % 12 || 12; return `${hh}${mi ? ":" + String(mi).padStart(2, "0") : ""}${ap}`; };
+    for (const d of days) if (d) { const v = `${t(s.opens)}–${t(s.closes)}`; if (!(by[d] ??= []).includes(v)) by[d].push(v); }
+  }
+  return DAYS.filter((d) => by[d]).map((d) => `${d}: ${by[d].join(", ")}`);
+}
+const phoneFmt = (p: string) => { const d = p.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
+function addrText(a: any) { if (!a) return ""; if (typeof a === "string") return a; return [a.streetAddress, a.addressLocality, a.addressRegion, a.postalCode].filter(Boolean).join(", "); }
+function fromLd(blocks: any[]) {
+  const biz = blocks.find((b) => /Restaurant|FoodEstablishment|LocalBusiness|Store|Bakery|Cafe|BarOrPub|HairSalon|BeautySalon/i.test(String(b["@type"]))) ?? {};
+  const menu: any[] = [];
+  const hm = biz.hasMenu ?? blocks.find((b) => b["@type"] === "Menu");
+  for (const sec of (hm?.hasMenuSection ?? [])) {
+    const items = (sec.hasMenuItem ?? []).map((i: any) => ({ name: clean(i.name), desc: clean(i.description), price: i.offers?.price != null ? String(i.offers.price) : "", image: Array.isArray(i.image) ? i.image[0] : i.image ?? "" })).filter((i: any) => i.name);
+    if (items.length) menu.push({ section: clean(sec.name) || "Menu", items });
+  }
+  // "Featured"/"Popular" sections repeat dishes from the real sections
+  const real = menu.filter((m) => !/featured|popular|picked for you|most liked/i.test(m.section));
+  if (real.length) menu.splice(0, menu.length, ...real);
+  return {
+    name: clean(biz.name), cuisine: clean(Array.isArray(biz.servesCuisine) ? biz.servesCuisine.join(", ") : biz.servesCuisine), priceRange: clean(biz.priceRange),
+    address: addrText(biz.address), city: clean(biz.address?.addressLocality), phone: phoneFmt(clean(biz.telephone)), hours: hoursFromLd(biz.openingHoursSpecification),
+    rating: biz.aggregateRating?.ratingValue ?? null, reviews: biz.aggregateRating?.reviewCount ?? null,
+    photos: (Array.isArray(biz.image) ? biz.image : biz.image ? [biz.image] : []).filter((x: unknown) => typeof x === "string"), menu,
+    geo: biz.geo?.latitude ? { lat: biz.geo.latitude, lng: biz.geo.longitude } : null,
+  };
+}
+function uberPhotos(html: string) {
+  const s = unesc(html), map: Record<string, { image: string; desc: string; price: string }> = {};
+  for (const m of s.matchAll(/\{"uuid":"[^"]+","imageUrl":"(https:[^"]*)","title":"([^"]+)"(?:,"itemDescription":"((?:[^"\\]|\\.)*)")?(?:,"price":(\d+))?/g)) {
+    const k = clean(m[2]).toLowerCase(); if (!map[k]) map[k] = { image: m[1], desc: clean(m[3] ?? ""), price: m[4] ? (Number(m[4]) / 100).toFixed(2) : "" };
+  }
+  return map;
+}
+function ogData(html: string) {
+  const meta = (p: string) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${p}["'][^>]+content=["']([^"']+)`, "i"))?.[1] ?? html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${p}["']`, "i"))?.[1] ?? "";
+  return { title: clean(meta("og:title") || html.match(/<title[^>]*>([^<]*)/i)?.[1]), image: meta("og:image"), desc: clean(meta("og:description") || meta("description")) };
+}
+function pageText(html: string) {
+  return html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+async function fetchPage(url: string) {
+  const r = await fetch(url, { redirect: "follow", headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-CA,en;q=0.9" }, signal: AbortSignal.timeout(25000) });
+  return { status: r.status, url: r.url, html: r.ok ? await r.text() : "" };
+}
+async function rehost(urls: string[], folder: string) {
+  // copy listing photos into our own storage so the new site doesn't depend on the delivery app's links
+  const out: Record<string, string> = {};
+  await Promise.all(urls.filter(isPublic).slice(0, 30).map(async (u, i) => {
+    try {
+      const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
+      const type = r.headers.get("content-type") ?? ""; if (!r.ok || !type.startsWith("image/")) return;
+      const path = `imports/${folder}/${i + 1}.${type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg"}`;
+      const up = await fetch(`${SB}/storage/v1/object/ba-media/${path}`, { method: "POST", headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": type, "x-upsert": "true" }, body: await r.arrayBuffer() });
+      if (up.ok) out[u] = `${SB}/storage/v1/object/public/ba-media/${path}`;
+    } catch { /* skip this photo */ }
+  }));
+  return out;
+}
+async function googlePlace(url: string) {
+  let final = url;
+  try { const r = await fetch(url, { redirect: "follow", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) }); final = r.url || url; await r.body?.cancel(); } catch { /* use the link as given */ }
+  const name = decodeURIComponent((final.match(/\/maps\/place\/([^/@?]+)/)?.[1] ?? final.match(/[?&]q=([^&]+)/)?.[1] ?? "").replace(/\+/g, " "));
+  const at = final.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? final.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  const geo = at ? { lat: Number(at[1]), lng: Number(at[2]) } : null;
+  const k = await key("google_places");
+  if (!k) return { source: "google", name, geo, note: name ? "Took the name and location from the Google link. Add a Google Places key in Settings to also bring in the address, phone, hours and rating." : "Couldn't read this Google link. Add a Google Places key in Settings, or paste the full google.com/maps link." };
+  if (!name) return { source: "google", note: "Couldn't find the business name in that Google link. Paste the full google.com/maps/place/… link." };
+  const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST", signal: AbortSignal.timeout(15000),
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": k, "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.regularOpeningHours.weekdayDescriptions,places.rating,places.userRatingCount,places.websiteUri,places.googleMapsUri,places.primaryTypeDisplayName,places.location,places.addressComponents" },
+    body: JSON.stringify({ textQuery: name, maxResultCount: 1, ...(geo ? { locationBias: { circle: { center: { latitude: geo.lat, longitude: geo.lng }, radius: 400 } } } : {}) }),
+  });
+  if (!r.ok) throw new Bad(`Google Places: ${(await r.text()).slice(0, 200)}`, 502);
+  const pl = (await r.json()).places?.[0];
+  if (!pl) return { source: "google", name, geo, note: "Google didn't find that place." };
+  const city = (pl.addressComponents ?? []).find((c: any) => (c.types ?? []).includes("locality"))?.longText ?? "";
+  return { source: "google", name: pl.displayName?.text ?? name, cuisine: pl.primaryTypeDisplayName?.text ?? "", address: pl.formattedAddress ?? "", city, phone: pl.nationalPhoneNumber ?? "",
+    hours: pl.regularOpeningHours?.weekdayDescriptions ?? [], rating: pl.rating ?? null, reviews: pl.userRatingCount ?? null, website: pl.websiteUri ?? "", maps: pl.googleMapsUri ?? url,
+    geo: pl.location ? { lat: pl.location.latitude, lng: pl.location.longitude } : geo };
+}
+async function importLink(p: any) {
+  let url: URL; try { url = new URL(String(p.url ?? "").trim()); } catch { throw new Bad("Paste a full link that starts with https://"); }
+  if (!isPublic(url.href)) throw new Bad("Paste a full public link that starts with https://");
+  const host = url.hostname.replace(/^www\./, "");
+  const folder = String(p.folder ?? crypto.randomUUID()).replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+  if (/(^|\.)google\.[a-z.]+$|goo\.gl$|g\.page$|share\.google$/.test(host) && /maps|place|goo\.gl|g\.page|share/.test(url.href)) return await googlePlace(url.href);
+  const source = host.includes("ubereats") ? "ubereats" : host.includes("doordash") ? "doordash" : host.includes("skipthedishes") ? "skip" : "web";
+  const page = await fetchPage(url.href);
+  if (!page.html) return { source, note: `${source === "web" ? "That site" : LABEL2[source]} blocked the request (${page.status}). Paste the menu as text instead, or try the restaurant's Uber Eats link.`, links: { [source]: url.href } };
+  const ld = fromLd(ldBlocks(page.html)), og = ogData(page.html);
+  const out: any = { source, ...ld, name: ld.name || og.title.replace(/\s*[|–-].*$/, ""), links: { [source]: page.url || url.href } };
+  if (source === "ubereats") {
+    const ph = uberPhotos(page.html);
+    for (const sec of out.menu) for (const it of sec.items) { const x = ph[it.name.toLowerCase()]; if (x) { it.image ||= x.image; it.desc ||= x.desc; it.price ||= x.price; } }
+    if (!out.menu.length && Object.keys(ph).length) out.menu = [{ section: "Menu", items: Object.entries(ph).map(([n, x]) => ({ name: n, ...x })) }];
+  }
+  if (!out.photos.length && og.image) out.photos = [og.image];
+  if (!out.menu.length) {
+    // no structured menu: let the AI read the page text (prices only as written there)
+    const text = pageText(page.html).slice(0, 30000);
+    if (text.length > 400) {
+      try {
+        const r = await aiText({ json: true, max: 6000, system: 'Extract the business menu or price list from this page text. Return ONLY JSON {"menu":[{"section":"","items":[{"name":"","desc":"","price":""}]}]}. Use only items and prices that appear in the text; never invent. Price as a number string without a currency sign. If there is no menu, return {"menu":[]}.', prompt: text });
+        out.menu = (JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)).menu ?? []).filter((s: any) => s.items?.length);
+      } catch { /* leave empty */ }
+    }
+  }
+  const imgs = [...new Set([...out.photos, ...out.menu.flatMap((s: any) => s.items.map((i: any) => i.image)).filter(Boolean)])] as string[];
+  const moved = await rehost(imgs, folder);
+  out.photos = out.photos.map((u: string) => moved[u]).filter(Boolean);
+  for (const s of out.menu) for (const i of s.items) i.image = i.image ? moved[i.image] ?? "" : "";
+  out.counts = { items: out.menu.reduce((n: number, s: any) => n + s.items.length, 0), photos: Object.keys(moved).length };
+  if (!out.counts.items && !out.name) out.note = "Couldn't find business details on that page.";
+  return out;
+}
+const LABEL2: Record<string, string> = { ubereats: "Uber Eats", doordash: "DoorDash", skip: "SkipTheDishes" };
 
 // ---------- Zernio (Brass Awning workspace) ----------
 async function zernio(path: string, init: RequestInit = {}) {
@@ -372,6 +464,7 @@ Deno.serve(async (req) => {
       case "social": return json(await social(p), 200, h);
       case "github": return json(await github(p), 200, h);
       case "keys": return json(await keys(p), 200, h);
+      case "import": return json(await importLink(p), 200, h);
     }
     throw new Bad("Unknown area.");
   } catch (e) {
