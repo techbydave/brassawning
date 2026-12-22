@@ -208,7 +208,7 @@ async function aiStream(p: any, h: Record<string, string>) {
 // ---------- import a business from its own listing links ----------
 // Uber Eats publishes schema.org Restaurant data (name, address, phone, hours, rating, full menu with prices)
 // plus a catalog with item photos. Other pages: schema.org data, Open Graph, embedded app data, then AI on the page text.
-// Google Maps links: the place name and position come from the link; details need a Google Places key.
+// Google Maps links: the place name and position come from the link; details from Google Places (key) or the free lookups.
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const unesc = (s: string) => s.replace(/\\u0022/g, '"').replace(/\\u0026/g, "&").replace(/\\u003C/g, "<").replace(/\\u003E/g, ">").replace(/\\u002F/g, "/");
@@ -293,9 +293,9 @@ async function googlePlace(url: string) {
   const k = await key("google_places");
   if (!k) {
     // No Places key: look the business up with Google Search through the free Gemini key instead.
-    const found = name ? await groundedLookup(name, final, geo).catch(() => null) : null;
+    const found = name ? await freeLookup(name, final, geo).catch(() => null) : null;
     if (found) return found;
-    return { source: "google", name, geo, note: name ? "Took the name and location from the Google link. Google Search through Gemini didn't answer just now, so press Import again in a minute, or add a Google Places key in Settings." : "Couldn't read this Google link. Paste the full google.com/maps link." };
+    return { source: "google", name, geo, note: name ? "Took the name from the Google link, but the free lookups (Google Search through Gemini, OpenStreetMap) didn't find more just now. Press Import again in a minute, or type the details in." : "Couldn't read this Google link. Paste the full google.com/maps link." };
   }
   if (!name) return { source: "google", note: "Couldn't find the business name in that Google link. Paste the full google.com/maps/place/… link." };
   const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
@@ -320,11 +320,13 @@ Return ONLY one JSON object:
 {"name":"","category":"what the business is, like Barbershop or Jamaican restaurant","address":"full street address","city":"","phone":"","website":"their own website, not a directory","hours":["Monday: 9am–7pm","Tuesday: …","…","Sunday: Closed"],"rating":null,"reviews":null,"services":[{"section":"","name":"","price":"number only","duration":""}],"instagram":"","booking":"their online booking page if they have one"}
 Rules: only facts shown in the search results for this exact business and location. Services and prices only from their own website, booking page or Google listing. Use "" or [] or null for anything you did not find. Never guess or fill in typical prices or hours.`;
   const t0 = Date.now();
-  for (const model of ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]) {
-    const left = 95000 - (Date.now() - t0); if (left < 12000) break;
+  // Only the Gemini 2.5 models: their Google Search grounding is free (500 a day on the free tier).
+  // Grounding on Gemini 3 and newer is paid only, so those are never used here.
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite"]) {
+    const left = 55000 - (Date.now() - t0); if (left < 12000) break;
     let r: Response;
     try {
-      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(Math.min(left, 50000)), headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(Math.min(left, 45000)), headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.1, maxOutputTokens: 3000 } }) });
     } catch { continue; }
     if (!r.ok) { await r.body?.cancel(); if ([429, 500, 503, 404].includes(r.status)) continue; return null; }
@@ -350,6 +352,71 @@ Rules: only facts shown in the search results for this exact business and locati
       note: "Found with Google Search through your free Gemini key. Check the details before you publish." };
   }
   return null;
+}
+// OpenStreetMap (free, no key): address, phone, hours, website and Instagram when the business is mapped there.
+const OSM_DAY: Record<string, number> = { Mo: 0, Tu: 1, We: 2, Th: 3, Fr: 4, Sa: 5, Su: 6 };
+function osmHours(oh: string): string[] {
+  const by: string[][] = DAYS.map(() => []); const closed = new Set<number>();
+  const t = (x: string) => { const [h, m] = x.split(":").map(Number); if (Number.isNaN(h)) return x; const ap = h >= 12 && h < 24 ? "pm" : "am"; return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${ap}`; };
+  for (const rule of oh.split(";").map((x) => x.trim()).filter(Boolean)) {
+    const m = rule.match(/^((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*[-,]\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))*)\s+(.+)$/); if (!m) { if (/^\d/.test(rule)) for (let i = 0; i < 7; i++) by[i] = rule.split(",").map((r) => r.trim().split("-").map(t).join("–")); continue; }
+    const days: number[] = [];
+    for (const part of m[1].split(",").map((x) => x.trim())) {
+      const [a, b] = part.split("-").map((x) => OSM_DAY[x.trim()]);
+      if (b === undefined) days.push(a); else for (let i = a; ; i = (i + 1) % 7) { days.push(i); if (i === b) break; }
+    }
+    if (/^(off|closed)$/i.test(m[2])) days.forEach((d) => closed.add(d));
+    else for (const d of days) { by[d] = m[2].split(",").map((r) => r.trim().split("-").map(t).join("–")); closed.delete(d); }
+  }
+  if (!by.some((x) => x.length)) return [];
+  return DAYS.map((d, i) => `${d}: ${by[i].length && !closed.has(i) ? by[i].join(", ") : "Closed"}`);
+}
+async function osmLookup(name: string, geo: { lat: number; lng: number } | null) {
+  const q = new URLSearchParams({ q: name, format: "jsonv2", addressdetails: "1", extratags: "1", limit: "1" });
+  if (geo) { q.set("viewbox", `${geo.lng - 0.03},${geo.lat + 0.03},${geo.lng + 0.03},${geo.lat - 0.03}`); q.set("bounded", "1"); }
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?${q}`, { headers: { "User-Agent": "BrassAwningDashboard/1.0 (info@brassawning.com)", "Accept-Language": "en-CA" }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) return null;
+  const x = (await r.json())?.[0]; if (!x) return null;
+  const a = x.address ?? {}, e = x.extratags ?? {};
+  const city = a.city ?? a.town ?? a.village ?? a.municipality ?? "";
+  const street = [a.house_number, a.road].filter(Boolean).join(" ");
+  const KIND: Record<string, string> = { hairdresser: e.hairdresser === "barber" || /barber/i.test(x.name ?? "") ? "Barbershop" : "Hair salon", beauty: "Beauty salon", restaurant: e.cuisine ? `${e.cuisine.split(";")[0].replace(/_/g, " ")} restaurant` : "Restaurant", cafe: "Café", fast_food: "Takeout", dry_cleaning: "Dry cleaning", psychotherapist: "Counselling" };
+  const insta = e["contact:instagram"] ?? "";
+  return { name: clean(x.name), cuisine: KIND[x.type] ?? "", address: [street, city, a.state, a.postcode].filter(Boolean).join(", "), city,
+    phone: phoneFmt(clean(e.phone ?? e["contact:phone"] ?? "")), hours: e.opening_hours ? osmHours(String(e.opening_hours)) : [], website: clean(e.website ?? e["contact:website"] ?? ""),
+    instagram: insta ? (/^https?:/.test(insta) ? insta : `https://instagram.com/${insta.replace(/^@/, "")}`) : "", geo: x.lat ? { lat: Number(x.lat), lng: Number(x.lon) } : geo };
+}
+// Free lookup when there's no Google Places key: Gemini 2.5 + Google Search (free tier) and OpenStreetMap side by side,
+// then the business's own website for a price list if neither found one.
+async function freeLookup(name: string, url: string, geo: { lat: number; lng: number } | null) {
+  const t0 = Date.now();
+  const [g, o0] = await Promise.all([groundedLookup(name, url, geo).catch(() => null), osmLookup(name, geo).catch(() => null)]);
+  // without map coordinates a name-only OpenStreetMap match could be another shop with the same name elsewhere
+  const o = o0 && (geo || !g?.city || !o0.city || o0.city.toLowerCase() === g.city.toLowerCase()) ? o0 : null;
+  if (!g && !o) return null;
+  const out: any = g ?? { source: "google", name, cuisine: "", address: "", city: "", phone: "", hours: [], rating: null, reviews: null, website: "", maps: url, geo, menu: [], photos: [], links: {} };
+  if (o) {
+    for (const k of ["cuisine", "address", "city", "phone", "website"]) if (!out[k] && o[k]) out[k] = o[k];
+    if (!out.hours?.length && o.hours.length) out.hours = o.hours;
+    if (!out.geo && o.geo) out.geo = o.geo;
+    if (o.instagram && !out.links.instagram) out.links.instagram = o.instagram;
+    if (out.website && !out.links.website) out.links.website = out.website;
+  }
+  if (!out.menu.length && out.website && isPublic(out.website) && Date.now() - t0 < 70000) {
+    try {
+      const page = await fetchPage(out.website); const text = page.html ? pageText(page.html).slice(0, 20000) : "";
+      if (text.length > 300) {
+        const r = await Promise.race([
+          aiText({ json: true, max: 3000, system: 'Extract the services or menu with prices from this business website text. Return ONLY JSON {"menu":[{"section":"","items":[{"name":"","desc":"","price":"","duration":""}]}]}. Use only items and prices that appear in the text; never invent. Price as a number string without a currency sign. If there are none, return {"menu":[]}.', prompt: text }),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error("slow")), 50000)),
+        ]);
+        out.menu = (JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)).menu ?? []).filter((s: any) => s.items?.length);
+      }
+    } catch { /* keep what we have */ }
+  }
+  out.counts = { items: out.menu.reduce((n: number, s: any) => n + s.items.length, 0), photos: 0 };
+  out.note = `Found for free with ${[g && "Google Search (Gemini 2.5)", o && "OpenStreetMap", out.counts.items && !g?.menu?.length && "their website"].filter(Boolean).join(", ")}. Check the details before you publish.`;
+  return out;
 }
 async function importLink(p: any) {
   let url: URL; try { url = new URL(String(p.url ?? "").trim()); } catch { throw new Bad("Paste a full link that starts with https://"); }
