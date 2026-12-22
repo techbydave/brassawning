@@ -92,9 +92,11 @@ a{color:var(--n600)}
 .rail a.on{background:var(--lunar);color:var(--n900)}
 .rail a .badge{margin-left:auto;min-width:22px;height:22px;border-radius:11px;background:var(--n600);color:#fff;font-size:12px;display:grid;place-items:center;padding:0 6px}
 .rail a.on .badge{background:var(--n900)}
+.rail a .badge[hidden]{display:none}
 .rail .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:14px 10px 4px;border-top:1px solid rgba(255,255,255,.07);font-size:13px}
 .rail .me img{width:34px;height:34px;border-radius:50%}
-.rail .me button{margin-left:auto;background:none;border:0;color:var(--s400);cursor:pointer;font-size:13px}
+.rail .me>div{min-width:0;flex:1}.rail .me>div>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail .me button{margin-left:auto;flex:none;white-space:nowrap;background:none;border:0;color:var(--s400);cursor:pointer;font-size:13px}
 .main{min-width:0;padding:28px clamp(16px,3vw,40px) 80px}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
 .top h1{margin:0;font-size:clamp(30px,3.4vw,44px);font-weight:500;letter-spacing:-.04em;line-height:1.02}

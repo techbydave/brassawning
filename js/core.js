@@ -110,7 +110,7 @@ function shell() {
 export function header(title, sub = '', actions = '') {
   return `<div class="top"><div><div class="row"><button class="menu-btn" aria-label="Menu" onclick="document.querySelector('.rail').classList.toggle('open')">☰</button><h1>${title}</h1></div>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="row">${actions}</div></div>`;
 }
-export function badge(route, n) { const b = document.querySelector(`[data-badge="${route}"]`); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
+export function badge(route, n) { const b = document.querySelector(`[data-badge="${route}"]`); if (!b) return; n = Number(n) || 0; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
 
 let current = null;
 async function route() {
@@ -254,4 +254,5 @@ async function start() {
   USER = session.user; shell(); route();
 }
 window.addEventListener('hashchange', () => USER && route());
-start();
+// ?signin-preview shows the sign-in screen without touching an existing session
+if (new URLSearchParams(location.search).has('signin-preview')) login(); else start();
