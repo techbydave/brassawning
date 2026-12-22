@@ -127,26 +127,122 @@ async function route() {
   view.focus({ preventScroll: true });
 }
 
-function login(msg = '') {
-  $('#app').innerHTML = `<div class="login"><form>
-    <img src="assets/mark.svg" alt="" width="48" height="48">
-    <h1>Brass Awning<br><em>dashboard.</em></h1>
-    <p>Sign in with your dashboard account.</p>
-    <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" placeholder="info@brassawning.com" value="info@brassawning.com" required></div>
-    <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>
-    <div class="err" role="alert">${esc(msg)}</div>
-    <button class="btn lunar" style="height:52px">Sign in ${ARROW}</button></form></div>`;
-  $('form').onsubmit = async (e) => {
-    e.preventDefault(); const b = $('form button'); busy(b, true, 'Signing in');
-    const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
-    if (error) { busy(b, false); $('.err').textContent = error.message === 'Invalid login credentials' ? "That email and password don't match." : error.message; return; }
-    start();
+// ---------- sign in (frosted glass over navy-dipped plaster spheres) ----------
+const ICON = {
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3.5"/><path d="m4.5 8 7.5 5 7.5-5"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="12" r="4"/><path d="M12.5 12h8M17.5 12v3M20.5 12v2"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16 16 8M9 8h7v7"/></svg>',
+  go: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+};
+function sphere(id, cx, cy, r, dip, tilt) {
+  // plaster top, dusty-navy "dipped" base with a soft wavy edge, then one shading pass for volume
+  const y0 = cy + r * dip, a = r * 0.07, w = [];
+  for (let i = 0; i <= 8; i++) { const x = cx - r + (2 * r * i) / 8; w.push(`${x.toFixed(1)},${(y0 + Math.sin(i * 1.3 + tilt) * a + (i - 4) * tilt * r * 0.03).toFixed(1)}`); }
+  return `<g><ellipse cx="${cx}" cy="${cy + r * 0.98}" rx="${r * 0.92}" ry="${r * 0.11}" fill="#0a1124" opacity=".22" filter="url(#soft)"/>
+    <clipPath id="c${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#plaster)"/>
+    <g clip-path="url(#c${id})"><path d="M${cx - r - 4},${cy + r + 4} L${w.join(' L')} L${cx + r + 4},${cy + r + 4} Z" fill="url(#dip)"/>
+    <path d="M${cx - r - 4},${cy + r + 4} L${w.join(' L')} L${cx + r + 4},${cy + r + 4} Z" fill="url(#speck)" opacity=".55"/>
+    <rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="url(#pits)" opacity=".5"/></g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#shade)"/></g>`;
+}
+const SCENE = `<svg class="scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <radialGradient id="plaster" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#eef0f3"/><stop offset=".8" stop-color="#cdd2da"/><stop offset="1" stop-color="#aab1be"/></radialGradient>
+    <linearGradient id="dip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a86a3"/><stop offset=".35" stop-color="#4d5a7c"/><stop offset="1" stop-color="#2a3554"/></linearGradient>
+    <radialGradient id="shade" cx=".38" cy=".32" r=".72"><stop offset=".55" stop-color="#0a1124" stop-opacity="0"/><stop offset=".9" stop-color="#0a1124" stop-opacity=".22"/><stop offset="1" stop-color="#0a1124" stop-opacity=".38"/></radialGradient>
+    <filter id="soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="sn"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .93 0 0 0 0 .94 0 0 0 0 .97 0 0 0 7 -4.6"/></filter>
+    <pattern id="speck" width="220" height="220" patternUnits="userSpaceOnUse"><rect width="220" height="220" filter="url(#sn)"/></pattern>
+    <filter id="pn"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 .42 0 0 0 0 .46 0 0 0 0 .54 0 0 0 9 -7.4"/></filter>
+    <pattern id="pits" width="300" height="300" patternUnits="userSpaceOnUse"><rect width="300" height="300" filter="url(#pn)"/></pattern>
+    <linearGradient id="sill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect x="0" y="578" width="1600" height="6" fill="url(#sill)"/>
+  ${sphere('a', 420, 500, 250, 0.22, 0.4)}
+  ${sphere('b', 1250, 720, 340, 0.18, -0.3)}
+  ${sphere('c', 230, 860, 195, 0.12, 0.9)}
+</svg><div class="grain"></div>`;
+
+function clockText() {
+  const d = new Date();
+  return { t: d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Toronto' }).replace('a.m.', 'AM').replace('p.m.', 'PM'),
+    d: d.toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'America/Toronto' }) };
+}
+let clockTimer;
+function loginFrame(inner) {
+  clearInterval(clockTimer);
+  const c = clockText();
+  $('#app').innerHTML = `<main class="login">${SCENE}<div class="stack">
+    <section class="glass" aria-labelledby="wl">
+      <div class="brand"><img src="assets/mark-navy.svg" alt="">Brass Awning</div>
+      ${inner}
+    </section>
+    <section class="dark" aria-label="Brass Awning">
+      <div><div class="t">Studio dashboard</div><div class="s">Websites, posts and Reels</div></div>
+      <div class="clock"><span id="clk">${c.t}</span><small id="cld">${esc(c.d)} · Toronto</small></div>
+    </section></div></main>`;
+  clockTimer = setInterval(() => { const n = clockText(); const t = $('#clk'), dd = $('#cld'); if (!t) return clearInterval(clockTimer); t.textContent = n.t; dd.textContent = `${n.d} · Toronto`; }, 15000);
+}
+const enterBtn = (label) => `<button class="enter" type="submit"><span class="lbl">${label}<span class="chev" aria-hidden="true"><i>›</i><i>›</i><i>›</i></span></span><span class="blob" aria-hidden="true"><b>${ICON.go}</b></span></button>`;
+const enterBusy = (b, on) => { b.disabled = on; b.querySelector('b').innerHTML = on ? '<span class="spin"></span>' : ICON.go; };
+
+function login(msg = '', ok = false) {
+  loginFrame(`<div class="top"><h1 id="wl">Welcome</h1><a class="site" href="https://brassawning.com" target="_blank" rel="noopener">brassawning.com ${ICON.out}</a></div>
+    <form novalidate>
+      <label class="pill-in"><span class="ic">${ICON.mail}</span><span class="sr">Email address</span><input id="em" type="email" autocomplete="username" placeholder="e-mail address" value="info@brassawning.com" required></label>
+      <label class="pill-in"><span class="ic">${ICON.key}</span><span class="sr">Password</span><input id="pw" type="password" autocomplete="current-password" placeholder="password" required><button type="button" class="forgot" id="fg">forgot</button></label>
+      <div class="err${ok ? ' okmsg' : ''}" role="alert">${esc(msg)}</div>
+      ${enterBtn('Enter dashboard')}
+    </form>`);
+  const f = $('form'), err = $('.err'), say = (m, good) => { err.textContent = m; err.classList.toggle('okmsg', !!good); };
+  setTimeout(() => ($('#em').value ? $('#pw') : $('#em')).focus({ preventScroll: true }), 50);
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const b = f.querySelector('.enter'), email = $('#em').value.trim(), password = $('#pw').value;
+    if (!email || !password) return say(!email ? 'Type your email first.' : 'Type your password first.');
+    enterBusy(b, true); say('');
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { enterBusy(b, false); say(error.message === 'Invalid login credentials' ? "That email and password don't match." : error.message); $('#pw').select(); return; }
+    clearInterval(clockTimer); start();
+  };
+  $('#fg').onclick = async () => {
+    const email = $('#em').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('Type your email above, then press forgot.'); $('#em').focus(); return; }
+    const b = $('#fg'); b.disabled = true; b.textContent = 'sending';
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
+    b.disabled = false; b.textContent = 'forgot';
+    say(error ? (error.status === 429 ? 'Too many tries. Wait a minute and press forgot again.' : error.message) : `Reset link sent to ${email}. Open it on this device.`, !error);
   };
 }
+
+// Shown after opening a password-reset link.
+function newPassword() {
+  loginFrame(`<div class="top"><h1 id="wl">New password</h1></div>
+    <form novalidate>
+      <label class="pill-in"><span class="ic">${ICON.key}</span><span class="sr">New password</span><input id="np" type="password" autocomplete="new-password" placeholder="new password" minlength="8" required></label>
+      <label class="pill-in"><span class="ic">${ICON.key}</span><span class="sr">Type it again</span><input id="np2" type="password" autocomplete="new-password" placeholder="type it again" required></label>
+      <div class="err" role="alert"></div>
+      ${enterBtn('Save and enter')}
+    </form>`);
+  const f = $('form'), err = $('.err');
+  $('#np').focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const a = $('#np').value, c = $('#np2').value, b = f.querySelector('.enter');
+    if (a.length < 8) { err.textContent = 'Use at least 8 characters.'; return; }
+    if (a !== c) { err.textContent = "Those two don't match."; return; }
+    enterBusy(b, true);
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) { enterBusy(b, false); err.textContent = error.message; return; }
+    RECOVERY = false; clearInterval(clockTimer); toast('Password saved.'); start();
+  };
+}
+let RECOVERY = /type=recovery/.test(location.hash);
+sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { RECOVERY = true; history.replaceState(null, '', location.pathname); newPassword(); } });
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return login();
+  if (RECOVERY) { history.replaceState(null, '', location.pathname); return newPassword(); }
   const { data: ok } = await sb.rpc('is_admin');
   if (ok !== true) { await sb.auth.signOut(); return login('This account is not allowed here.'); }
   USER = session.user; shell(); route();
