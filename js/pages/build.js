@@ -1,42 +1,81 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=14';
-import { renderSite, renderDash, PALETTES, FONTS, normalise } from '../site/kit.js?v=1';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=15';
+import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=2';
 
-// The AI writes words and picks from the kit's options. It never writes layout code and never invents facts.
-const CONTENT_SYSTEM = `You write the content for a small-business website that Brass Awning's design kit will lay out. Return ONLY one JSON object, no markdown.
+// The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
+// Each industry has its own template (layout, type, motion, signature moment) and its own content fields.
+const IND = Object.fromEntries(INDUSTRIES.map((i) => [i.id, i]));
+const SCHEMA_EXTRA = {
+  restaurant: `"featured": ["up to 6 exact item names worth showing first; prefer items marked hasPhoto"],
+ "offers": [ { "title": "", "body": "", "cta": "" } ] (0-3, only catering, groups, events, delivery or gift cards the facts mention),
+ "bookingForm": { "title": "", "body": "" }, "visitTitle": "2-4 words"`,
+  salon: `"team": [ { "name": "", "role": "" } ] (only people named in the facts, else []),
+ "policy": "their booking or cancellation policy, only if given, else empty",
+ "workTitle": "2-4 words for the gallery", "bookingForm": { "title": "", "body": "" }
+ For each service item also return "duration" (like "45 min") only if given.`,
+  counsellor: `"helpWith": ["short phrases: the concerns and people they work with, only from the facts"],
+ "approach": { "title": "", "body": "2 short paragraphs separated by \\n, in first person if the practice is one person" },
+ "credentials": ["only those given, like Registered Psychotherapist (CRPO)"],
+ "formats": ["like In person in North York, Online across Ontario, only from the facts"],
+ "feesNote": "insurance receipts, sliding scale or direct billing, only if given",
+ "steps": [ { "title": "", "body": "" } ] (2-3 steps to start, like Send a message, Free 15-minute call, First session; a free consultation only if the facts offer one),
+ "bookingForm": { "title": "", "body": "" }
+ For each session item also return "duration" only if given. Warm, plain, never clinical promises or outcomes.`,
+  cleaning: `"areas": ["neighbourhoods or cities they serve, only from the facts"],
+ "included": ["what every clean includes, only from the facts"],
+ "credentials": ["insured, bonded, eco products, background checks: only those given"],
+ "workTitle": "2-4 words", "bookingForm": { "title": "", "body": "" }`,
+  contractor: `"areas": ["cities or areas they serve, only from the facts"],
+ "credentials": ["licences, WSIB, insurance amounts, warranties: only those given, written exactly"],
+ "process": [ { "title": "", "body": "" } ] (only if the facts describe how a job runs, else []),
+ "workTitle": "2-4 words", "bookingForm": { "title": "", "body": "" }`,
+};
+function contentSystem(industry) {
+  const looks = LOOKS[industry];
+  return `You write the content for a ${IND[industry].label.toLowerCase()} website that Brass Awning's design kit lays out. Return ONLY one JSON object, no markdown.
 
 Schema:
 {
- "kind": "restaurant" or "service",
- "palette": one of ${Object.keys(PALETTES).map((k) => `"${k}"`).join(', ')} (pick what suits this business and its look-and-feel notes),
- "fonts": one of ${Object.keys(FONTS).map((k) => `"${k}"`).join(', ')},
+ "look": one of ${Object.entries(looks).map(([k, l]) => `"${k}" (${l.note})`).join(', ')}: pick what suits this business and its look-and-feel notes,
  "tagline": "one short line for the footer",
- "hero": { "eyebrow": "3-6 words, e.g. cuisine · neighbourhood", "title": "4-9 words; wrap the 1-3 most important words in *asterisks* to colour them", "sub": "1-2 plain sentences naming real dishes or services", "cta": "2-4 words for the main button" },
- "featured": ["up to 6 exact item names worth showing first; prefer items marked hasPhoto"],
- "menu": [ { "section": "", "note": "", "items": [ { "name": "", "price": "number only", "desc": "", "tags": ["V","GF","Spicy","New"] } ] } ],
- "menuTitle": "short heading for the menu or services section",
- "about": { "kicker": "Our story", "title": "", "body": "2 short paragraphs separated by \\n" },
- "offers": [ { "kicker": "", "title": "", "body": "", "cta": "" } ],
+ "hero": { "title": "5-10 words that say what they do and for whom; specific, not a slogan", "sub": "1-2 plain sentences naming real services or dishes and the area", "cta": "2-4 words for the main button" },
+ "menu": [ { "section": "", "note": "", "items": [ { "name": "", "price": "number only", "desc": "", "tags": [] } ] } ],
+ "menuTitle": "short heading for the menu, services or fees section",
+ "about": { "title": "", "body": "2 short paragraphs separated by \\n" },
  "faq": [ { "q": "", "a": "" } ],
  "hours": [7 objects for Monday..Sunday: {"open":"HH:MM","close":"HH:MM"} or {"closed":true}] or null if no hours were given,
- "bookingForm": { "kicker": "", "title": "", "body": "" },
- "visitTitle": "2-4 words",
- "seo": { "title": "under 60 characters, name + what + area", "description": "under 155 characters" }
+ "seo": { "title": "under 60 characters: name, what, area", "description": "under 155 characters" },
+ ${SCHEMA_EXTRA[industry]}
 }
 
 Rules:
-- Use ONLY facts given. Never invent years, awards, owners' names, family history, ingredients that weren't given, parking, delivery partners, reviews or quotes. If you don't know something, leave it out.
-- If a menu is marked "imported": return "menu": null (it is used as is). Otherwise build "menu" from the services/menu text exactly: keep every item and price as written; a short desc only if the input describes it.
-- "about.body": warm and specific but factual, built from what we know (what they serve, where, who for). If there is very little to go on, keep it to 2 sentences.
-- "offers": 0-3, only for things the input mentions (catering, groups, events, delivery, gift cards...).
+- Use ONLY facts given. Never invent years, awards, owners' names, staff, reviews, quotes, credentials, insurance, prices, ingredients, parking, delivery partners or guarantees. If you don't know something, leave it out or use an empty array.
+- If a menu is marked "imported": return "menu": null (it is used as is). Otherwise build "menu" from the services text exactly: keep every item and price as written; a short desc only if the input describes it.
+- "about.body": warm and specific but factual. If there is very little to go on, keep it to 2 sentences.
 - "faq": 0-4, only questions whose answers are in the facts.
-- Plain, confident, human voice. Canadian spelling. No exclamation marks. No clichés like "culinary journey", "elevate", "nestled", "tantalize".`;
+- Plain, confident, human voice. Canadian spelling. No exclamation marks. No hype words (elevate, seamless, unlock, nestled, tantalize, culinary journey, transform, world-class). No emoji.`;
+}
 
-const EXAMPLE = {
-  name: 'Lalibela Cuisine', type: 'Ethiopian restaurant, dine-in, takeout and catering', city: 'Danforth, Toronto',
-  services: 'Doro wat (chicken stew, egg, injera) $18\nVeggie combo (5 lentil and vegetable dishes) $16\nKitfo (spiced minced beef) $20\nTibs (sautéed beef or lamb) $19\nShiro (chickpea stew) $14\nCoffee ceremony for 2–4 people $12\nCatering for 20+ guests, from $22 per person\nGroup bookings for 8 or more',
-  phone: '(416) 555-0142', email: 'hello@lalibelacuisine.ca', address: '1024 Danforth Ave, Toronto, ON',
-  hours: 'Mon–Sat 11am–10pm, Sun closed', domain: 'lalibelacuisine.ca', links: '',
-  style: 'Warm and family-run. Colours from woven injera baskets: deep red, saffron yellow, warm brown and cream.',
+// Fields that only some industries need. Each maps to words the AI turns into the schema above.
+const EXTRA = {
+  restaurant: [],
+  salon: [{ id: 'team', label: 'Team (optional)', ph: 'Amélie, owner and colour\nJordan, curly hair', rows: 2 }, { id: 'policy', label: 'Booking or cancellation policy (optional)', ph: '24 hours notice to cancel', rows: 1 }, { id: 'booklink', label: 'Online booking link, if they use one (optional)', ph: 'https://www.fresha.com/… or Booksy, Square', rows: 1 }],
+  counsellor: [{ id: 'help', label: 'Who they help', ph: 'Adults with anxiety, burnout, grief, life transitions, couples', rows: 2 }, { id: 'approach', label: 'Approach (optional)', ph: 'CBT and ACT, trauma-informed, warm and practical', rows: 2 }, { id: 'creds', label: 'Credentials (optional)', ph: 'Registered Psychotherapist (CRPO), MA Counselling Psychology', rows: 1 }, { id: 'formats', label: 'Session formats', ph: 'In person in North York, online across Ontario, evenings', rows: 1 }, { id: 'fees', label: 'Fees note (optional)', ph: 'Receipts for extended health plans, sliding scale spots', rows: 1 }],
+  cleaning: [{ id: 'areas', label: 'Areas they serve', ph: 'Leslieville, Riverdale, The Beaches, East York', rows: 1 }, { id: 'included', label: 'What every clean includes (optional)', ph: 'Kitchen, bathrooms, floors, dusting, beds made', rows: 2 }, { id: 'creds', label: 'Trust (optional)', ph: 'Insured and bonded, eco-friendly products, background-checked team', rows: 1 }],
+  contractor: [{ id: 'areas', label: 'Areas they serve', ph: 'Toronto, North York, Vaughan, Markham', rows: 1 }, { id: 'creds', label: 'Licences, insurance, warranty (optional)', ph: 'Licensed in Toronto, WSIB, $2M liability, 2-year warranty', rows: 1 }, { id: 'process', label: 'How a job runs (optional)', ph: 'Site visit, written quote in a week, one site lead, final walkthrough', rows: 2 }],
+};
+const COPY = {
+  restaurant: { type: 'Ethiopian restaurant, dine-in and takeout', svc: 'Menu with prices', svcPh: 'Doro wat $18\nVeggie combo $16', links: 'Order and social links', linksPh: 'Uber Eats, DoorDash, Instagram… one per line', ba: false },
+  salon: { type: 'Hair salon, colour and curly cuts', svc: 'Services with prices', svcPh: "Women's cut $85 (60 min)\nBalayage from $220 (3 hrs)", links: 'Social links', linksPh: 'Instagram, TikTok, Google… one per line', ba: true },
+  counsellor: { type: 'Registered Psychotherapist', svc: 'Sessions and fees', svcPh: 'Free 15-minute consultation\nIndividual session 50 min $150', links: 'Links', linksPh: 'Psychology Today profile, Instagram… one per line', ba: false },
+  cleaning: { type: 'Home and office cleaning', svc: 'Services with prices', svcPh: 'Regular clean from $120\nDeep clean from $260', links: 'Social links', linksPh: 'Instagram, Google, Facebook… one per line', ba: true },
+  contractor: { type: 'General contractor, kitchens and basements', svc: 'Services (prices optional)', svcPh: 'Kitchen renovation from $35,000\nBasement finishing\nBathroom remodel', links: 'Links', linksPh: 'Instagram, HomeStars, Houzz… one per line', ba: true },
+};
+const EXAMPLES = {
+  restaurant: { name: 'Lalibela Cuisine', type: 'Ethiopian restaurant, dine-in, takeout and catering', city: 'Danforth, Toronto', services: 'Doro wat (chicken stew, egg, injera) $18\nVeggie combo (5 lentil and vegetable dishes) $16\nKitfo (spiced minced beef) $20\nTibs (sautéed beef or lamb) $19\nShiro (chickpea stew) $14\nCoffee ceremony for 2–4 people $12\nCatering for 20+ guests, from $22 per person\nGroup bookings for 8 or more', phone: '(416) 555-0142', email: 'hello@lalibelacuisine.ca', address: '1024 Danforth Ave, Toronto, ON', hours: 'Mon–Sat 11am–10pm, Sun closed', domain: 'lalibelacuisine.ca', links: '', style: 'Warm and family-run. Deep red, saffron yellow, warm brown.' },
+  salon: { name: 'Maison Rue', type: 'Hair salon: colour, cuts and curly hair', city: 'Roncesvalles, Toronto', services: "Women's cut $85 (60 min)\nMen's cut $45 (30 min)\nCurly cut $110 (90 min, dry cut)\nBalayage from $220 (3 hrs)\nRoot touch-up $95 (90 min)\nGloss $60 (45 min)", phone: '(416) 555-0188', email: 'book@maisonrue.ca', address: '388 Roncesvalles Ave, Toronto, ON', hours: 'Tue–Fri 10am–8pm, Sat 9am–5pm, Sun–Mon closed', domain: '', links: '', style: 'Soft, warm, a little French.', team: 'Amélie, owner and colour\nJordan, curly hair', policy: 'Please give 24 hours notice to cancel or move an appointment.', booklink: '' },
+  counsellor: { name: 'Dana Okafor Counselling', type: 'Registered Psychotherapist', city: 'North York, Toronto', services: 'Free 15-minute consultation call\nIndividual session, 50 min, $150\nCouples session, 75 min, $190', phone: '(416) 555-0163', email: 'dana@okaforcounselling.ca', address: '45 Sheppard Ave E, Suite 300, Toronto, ON', hours: 'Mon–Thu 10am–8pm, Fri 10am–3pm', domain: '', links: '', style: 'Calm and quiet.', help: 'Adults with anxiety, burnout and work stress, grief, life transitions, self-esteem; couples', approach: 'CBT and ACT, adapted to each person, practical and warm', creds: 'Registered Psychotherapist (CRPO), MA Counselling Psychology', formats: 'In person in North York, online across Ontario, evening appointments', fees: 'Receipts are covered by most extended health plans that include psychotherapy' },
+  cleaning: { name: 'Brightside Cleaning', type: 'Home and small office cleaning', city: 'East Toronto', services: 'Regular clean (weekly or every two weeks) from $120\nDeep clean from $260 (inside appliances, baseboards, cupboards)\nMove in or move out clean from $320\nSmall office up to 2,000 sq ft from $150', phone: '(416) 555-0120', email: 'hello@brightsideclean.ca', address: '', hours: 'Mon–Sat 8am–6pm', domain: '', links: '', style: 'Fresh and bright.', areas: 'Leslieville, Riverdale, The Beaches, East York, Danforth', included: 'Kitchen counters and appliances wiped, bathrooms scrubbed and disinfected, floors vacuumed and mopped, dusting, beds made, garbage out', creds: 'Insured and bonded, eco-friendly products' },
+  contractor: { name: 'Northline Renovations', type: 'General contractor: kitchens, basements and bathrooms', city: 'Toronto and York Region', services: 'Kitchen renovation from $35,000\nBasement finishing from $45,000\nBathroom remodel from $18,000\nDecks and fences', phone: '(416) 555-0199', email: 'quotes@northlinereno.ca', address: '', hours: 'Mon–Fri 7am–5pm', domain: '', links: '', style: 'Solid and no-nonsense.', areas: 'Toronto, North York, Vaughan, Markham, Richmond Hill, Scarborough', creds: 'Licensed in Toronto, WSIB covered, $2M liability insurance, 2-year workmanship warranty', process: 'Site visit and measurements, written quote within a week, one site lead with daily updates, final walkthrough' },
 };
 const FIELDS = ['name', 'type', 'city', 'services', 'phone', 'email', 'address', 'hours', 'domain', 'links', 'style'];
 const SRC = { ubereats: 'Uber Eats', doordash: 'DoorDash', skip: 'SkipTheDishes', google: 'Google', web: 'Website' };
@@ -44,43 +83,70 @@ const SRC = { ubereats: 'Uber Eats', doordash: 'DoorDash', skip: 'SkipTheDishes'
 let cur = null;           // the build being shown: { id, name, files, brief, status, repo }
 let content = null;       // the site data the templates render
 let imp = null;           // what the link importer found
+let industry = null;      // chosen before anything is built
 let tab = 'index.html', device = 'desktop';
 
 export async function render(v) {
-  cur = null; content = null; imp = null;
-  v.innerHTML = header('Site <em>builder.</em>', 'Paste their links or describe the business. The AI writes the words; the design comes from the Brass Awning kit.') + `
+  cur = null; content = null; imp = null; industry = null;
+  v.innerHTML = header('Site <em>builder.</em>', 'Pick the industry, paste their links or describe the business. The AI writes the words; each industry has its own hand-built design.') + `
   <div class="grid bgrid" id="bwrap">
     <div class="card" id="form">
+      <fieldset class="inds" id="inds"><legend><b>1. What kind of business?</b> <span class="small muted">Required</span></legend>
+        ${INDUSTRIES.map((i) => `<label class="ind"><input type="radio" name="industry" value="${i.id}"><span><b>${esc(i.label)}</b><small>${esc(i.blurb)}</small><a href="${BRASS_PAGES[i.id]}" target="_blank" rel="noopener">What this site includes</a></span></label>`).join('')}
+      </fieldset>
+      <div id="rest" class="locked" aria-disabled="true">
       <div class="imp">
-        <div class="row" style="justify-content:space-between"><b>Start from their links</b><button type="button" class="btn ghost sm" id="ex">Fill example</button></div>
-        <p class="small muted" style="margin:6px 0 10px">Uber Eats, SkipTheDishes, DoorDash, their Google Business Profile or old website. One per line. Brings in the menu, prices, photos, hours and contact details.</p>
-        <textarea class="in" id="links-in" rows="3" placeholder="https://www.ubereats.com/ca/store/…&#10;https://maps.app.goo.gl/…"></textarea>
+        <div class="row" style="justify-content:space-between"><b>2. Start from their links</b><button type="button" class="btn ghost sm" id="ex">Fill example</button></div>
+        <p class="small muted" style="margin:6px 0 10px" id="imp-help">Their Google Business Profile, Uber Eats, SkipTheDishes, DoorDash or old website. One per line. Brings in prices, photos, hours and contact details.</p>
+        <textarea class="in" id="links-in" rows="3" placeholder="https://maps.app.goo.gl/…&#10;https://www.ubereats.com/ca/store/…"></textarea>
         <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="imp-go">Import ${ARROW}</button><span class="small muted" id="imp-st"></span></div>
         <div id="imp-out"></div>
       </div>
       <form class="grid" id="bf" style="margin-top:18px">
+        <b>3. The business</b>
         <div class="field"><label for="b-name">Business name</label><input class="in" id="b-name" required></div>
-        <div class="grid g2"><div class="field"><label for="b-type">What they do</label><input class="in" id="b-type" placeholder="Ethiopian restaurant"></div>
-        <div class="field"><label for="b-city">City / area</label><input class="in" id="b-city" placeholder="Danforth, Toronto"></div></div>
-        <div class="field"><label for="b-services">Services, menu or products (with prices)</label><textarea class="in" id="b-services" placeholder="Doro wat $18&#10;Veggie combo $16"></textarea><span class="hint" id="menu-hint">Leave empty if you imported a menu above.</span></div>
+        <div class="grid g2"><div class="field"><label for="b-type">What they do</label><input class="in" id="b-type"></div>
+        <div class="field"><label for="b-city">City / area</label><input class="in" id="b-city" placeholder="Toronto"></div></div>
+        <div class="field"><label for="b-services" id="svc-l">Services with prices</label><textarea class="in" id="b-services"></textarea><span class="hint" id="menu-hint">Leave empty if you imported a menu above.</span></div>
+        <div id="extra" class="grid"></div>
         <div class="grid g2"><div class="field"><label for="b-phone">Phone</label><input class="in" id="b-phone" type="tel"></div><div class="field"><label for="b-email">Email</label><input class="in" id="b-email" type="email"></div></div>
-        <div class="field"><label for="b-address">Address</label><input class="in" id="b-address"></div>
+        <div class="field"><label for="b-address">Address <span class="small muted">(optional for businesses that go to the client)</span></label><input class="in" id="b-address"></div>
         <div class="field"><label for="b-hours">Hours</label><textarea class="in" id="b-hours" rows="2" placeholder="Mon–Sat 11am–10pm, Sun closed"></textarea></div>
-        <div class="field"><label for="b-domain">Domain (if they have one)</label><input class="in" id="b-domain" placeholder="lalibelacuisine.ca"></div>
-        <div class="field"><label for="b-links">Order and social links</label><textarea class="in" id="b-links" rows="2" placeholder="Uber Eats, DoorDash, Instagram… one per line"></textarea></div>
-        <div class="field"><label for="b-style">Look and feel</label><textarea class="in" id="b-style" style="min-height:70px" placeholder="Warm, family-run, deep red and saffron"></textarea><span class="hint">Colours, a mood, or a site they like. You can switch palette and fonts after it's built.</span></div>
-        <div class="field"><label for="b-photos">Their photos</label><input class="in" type="file" id="b-photos" accept="image/*" multiple><span class="hint" id="ph-hint">Up to 10. Only real photos of the business are used, never stock images.</span></div>
+        <div class="field"><label for="b-domain">Domain (if they have one)</label><input class="in" id="b-domain" placeholder="theirbusiness.ca"></div>
+        <div class="field"><label for="b-links" id="links-l">Links</label><textarea class="in" id="b-links" rows="2"></textarea></div>
+        <div class="field"><label for="b-style">Look and feel</label><textarea class="in" id="b-style" style="min-height:70px" placeholder="Warm and family-run, deep red"></textarea><span class="hint">A mood or colours. You can switch between the industry's looks and set their brand colour after it's built.</span></div>
+        <div class="field"><label for="b-photos">Their photos</label><input class="in" type="file" id="b-photos" accept="image/*" multiple><span class="hint" id="ph-hint">Up to 10. Only real photos of the business are used, never stock images.</span>
+          <label class="row small" id="ba-l" hidden style="margin-top:8px"><input type="checkbox" id="b-ba"> My first two photos are a before and an after (adds a compare slider)</label></div>
         <label class="row small"><input type="checkbox" id="b-dash" checked> Also build the owner dashboard</label>
         <button class="btn lunar" id="go" style="height:50px">Build the website ${ARROW}</button>
       </form>
+      </div>
       <div style="margin-top:22px"><h2 style="font-size:16px;margin:0 0 8px">Past builds</h2><div class="list" id="past"></div></div>
     </div>
-    <div class="grid" id="out"><div class="card"><div class="empty" style="padding:80px 10px">Your site appears here.</div></div></div>
+    <div class="grid" id="out"><div class="card"><div class="empty" style="padding:80px 10px">Pick the industry first. Your site appears here.</div></div></div>
   </div>`;
+  $('#inds').onchange = (e) => { if (e.target.name === 'industry') setIndustry(e.target.value); };
   $('#bf').onsubmit = (e) => { e.preventDefault(); build(); };
-  $('#ex').onclick = () => { FIELDS.forEach((k) => { const el = $('#b-' + k); if (el) el.value = EXAMPLE[k] ?? ''; }); imp = null; $('#imp-out').innerHTML = ''; toast('Example filled in. Press Build when ready.'); $('#go').focus(); };
+  $('#ex').onclick = () => {
+    if (!industry) return toast('Pick the industry first.', true);
+    const ex = EXAMPLES[industry];
+    FIELDS.forEach((k) => { const el = $('#b-' + k); if (el) el.value = ex[k] ?? ''; });
+    (EXTRA[industry] ?? []).forEach((x) => { const el = $('#x-' + x.id); if (el) el.value = ex[x.id] ?? ''; });
+    imp = null; $('#imp-out').innerHTML = ''; toast('Example filled in. Press Build when ready.'); $('#go').focus();
+  };
   $('#imp-go').onclick = importLinks;
   past();
+}
+function setIndustry(id) {
+  industry = id;
+  const c = COPY[id];
+  $('#rest').classList.remove('locked'); $('#rest').removeAttribute('aria-disabled');
+  $('#b-type').placeholder = c.type; $('#svc-l').textContent = c.svc; $('#b-services').placeholder = c.svcPh;
+  $('#links-l').textContent = c.links; $('#b-links').placeholder = c.linksPh;
+  $('#ba-l').hidden = !c.ba;
+  $('#imp-help').textContent = id === 'restaurant' ? 'Uber Eats, SkipTheDishes, DoorDash, their Google Business Profile or old website. One per line. Brings in the menu, prices, photos, hours and contact details.'
+    : 'Their Google Business Profile or old website. One per line. Brings in contact details, hours and rating, and prices or photos when the page has them.';
+  $('#extra').innerHTML = (EXTRA[id] ?? []).map((x) => `<div class="field"><label for="x-${x.id}">${esc(x.label)}</label>${x.rows > 1 ? `<textarea class="in" id="x-${x.id}" rows="${x.rows}" placeholder="${esc(x.ph)}"></textarea>` : `<input class="in" id="x-${x.id}" placeholder="${esc(x.ph)}">`}</div>`).join('');
 }
 
 // ---------- import ----------
@@ -128,17 +194,19 @@ function linksFrom(text) {
   const out = {};
   for (const u of String(text).split(/\s+/).filter((s) => /^https?:\/\//.test(s))) {
     const h = u.toLowerCase();
-    const k = h.includes('ubereats') ? 'ubereats' : h.includes('doordash') ? 'doordash' : h.includes('skipthedishes') ? 'skip' : h.includes('instagram') ? 'instagram' : h.includes('facebook') ? 'facebook' : h.includes('tiktok') ? 'tiktok' : /google\.|goo\.gl|g\.page/.test(h) ? 'maps' : 'website';
+    const k = /fresha|booksy|square\.site|squareup|janeapp|vagaro|acuityscheduling|calendly|setmore/.test(h) ? 'booking' : h.includes('ubereats') ? 'ubereats' : h.includes('doordash') ? 'doordash' : h.includes('skipthedishes') ? 'skip' : h.includes('instagram') ? 'instagram' : h.includes('facebook') ? 'facebook' : h.includes('tiktok') ? 'tiktok' : /google\.|goo\.gl|g\.page/.test(h) ? 'maps' : 'website';
     if (!out[k]) out[k] = u;
   }
   return out;
 }
 async function build() {
   const g = (id) => $('#b-' + id).value.trim();
+  if (!industry) { toast('Pick what kind of business it is first.', true); $('#inds input')?.focus(); return; }
   const brief = Object.fromEntries(FIELDS.map((k) => [k, g(k)]));
-  brief.dashboard = $('#b-dash').checked;
+  brief.industry = industry; brief.dashboard = $('#b-dash').checked; brief.beforeAfter = !!$('#b-ba')?.checked && COPY[industry].ba;
+  brief.details = Object.fromEntries((EXTRA[industry] ?? []).map((x) => [x.id, ($('#x-' + x.id)?.value ?? '').trim()]).filter(([, v]) => v));
   if (!brief.name) return toast('Add the business name, or import their links first.', true);
-  if (!brief.services && !imp?.menu?.length) return toast('Add their menu or services, or import a menu from a link.', true);
+  if (!brief.services && !imp?.menu?.length) return toast(industry === 'restaurant' ? 'Add their menu, or import it from a link.' : 'Add their services, or import them from a link.', true);
   const btn = $('#go'); busy(btn, true, 'Building');
   try {
     const { data: row, error } = await sb.from('ba_sites').insert({ name: brief.name, brief: { ...brief, imported: imp }, status: 'building' }).select().single();
@@ -151,18 +219,19 @@ async function build() {
     const menu = imp?.menu?.length ? imp.menu : null;
     const facts = {
       name: brief.name, what: brief.type || imp?.cuisine, area: brief.city, phone: brief.phone, email: brief.email, address: brief.address, hours: brief.hours, domain: brief.domain,
-      lookAndFeel: brief.style, servicesText: brief.services || undefined, photosAvailable: photos.length + (imp?.photos?.length ?? 0),
+      industry: IND[industry].label, lookAndFeel: brief.style, servicesText: brief.services || undefined, photosAvailable: photos.length + (imp?.photos?.length ?? 0), details: Object.keys(brief.details).length ? brief.details : undefined,
       rating: imp?.rating ? `${imp.rating} from ${imp.reviews} ratings on ${imp.ratingSource}` : undefined,
       orderLinks: Object.keys(linksFrom(brief.links)).filter((k) => ['ubereats', 'doordash', 'skip'].includes(k)),
       menu: menu ? { imported: true, sections: menu.map((s) => ({ section: s.section, items: s.items.map((i) => ({ name: i.name, price: i.price, desc: i.desc, hasPhoto: !!i.image })) })) } : undefined,
     };
-    const raw = await ai(CONTENT_SYSTEM, `Business facts (JSON):\n${JSON.stringify(facts)}`, { json: true, max: 9000 });
+    const raw = await ai(contentSystem(industry), `Business facts (JSON):\n${JSON.stringify(facts)}`, { json: true, max: 9000 });
     const out = parseJSON(raw);
     if (!out || typeof out !== 'object') throw new Error('The AI answer could not be read. Press Build again, or pick another AI in Settings.');
+    const bl = brief.details.booklink && /^https?:\/\//.test(brief.details.booklink) ? { booking: brief.details.booklink } : {};
     content = normalise({
-      ...out, name: brief.name, cuisine: brief.type || imp?.cuisine || '', city: brief.city, address: brief.address, phone: brief.phone, email: brief.email, domain: brief.domain,
+      ...out, industry, beforeAfter: brief.beforeAfter, name: brief.name, cuisine: brief.type || imp?.cuisine || '', city: brief.city, address: brief.address, phone: brief.phone, email: brief.email, domain: brief.domain,
       hoursText: brief.hours, menu: menu ?? out.menu ?? [], photos: [...photos, ...(imp?.photos ?? [])],
-      links: { ...(imp?.links ?? {}), ...linksFrom(brief.links) }, rating: imp?.rating ?? null, reviews: imp?.reviews ?? null, ratingSource: imp?.ratingSource ?? '', dashboard: brief.dashboard,
+      links: { ...(imp?.links ?? {}), ...linksFrom(brief.links), ...bl }, rating: imp?.rating ?? null, reviews: imp?.reviews ?? null, ratingSource: imp?.ratingSource ?? '', dashboard: brief.dashboard,
     });
     await saveFiles('ready'); cur.status = 'ready';
     toast('Website ready.'); show(); past();
@@ -196,10 +265,11 @@ function show() {
       <div class="tabs" id="dev"><button data-d="desktop" class="${device === 'desktop' ? 'on' : ''}">Desktop</button><button data-d="phone" class="${device === 'phone' ? 'on' : ''}">Phone</button></div>
       <button class="btn ghost sm" id="newtab">Open in a new tab</button></div>
     <div class="pvwrap ${device}"><iframe class="preview-frame" id="pv" sandbox="allow-scripts allow-forms allow-popups allow-modals" title="Preview"></iframe></div></div>
-    ${content ? `<div class="card"><h2>Style</h2>
-      <div class="small muted" style="margin-bottom:8px">Palette</div><div class="sw-row" id="pal">${Object.entries(PALETTES).map(([k, p]) => `<button type="button" class="swatch${content.palette === k ? ' on' : ''}" data-p="${k}" title="${p.label}" aria-label="${p.label} palette" style="--a:${p.accent};--b:${p.bg};--c:${p.deep}"><i></i><i></i><i></i></button>`).join('')}</div>
-      <div class="small muted" style="margin:14px 0 8px">Fonts</div><div class="tabs" id="fnt">${Object.entries(FONTS).map(([k, f]) => `<button type="button" data-f="${k}" class="${content.fonts === k ? 'on' : ''}">${f.label}</button>`).join('')}</div></div>
-    <div class="card"><h2>Change something</h2><div class="field"><textarea class="in" id="chg" placeholder="Make the headline about the coffee ceremony, add a vegetarian note to the menu, shorten the story…"></textarea></div>
+    ${content ? `<div class="card"><h2>Look</h2>
+      <div class="sw-row" id="pal">${Object.entries(LOOKS[content.industry]).map(([k, p]) => `<button type="button" class="swatch look${content.look === k && !content.brandLook ? ' on' : ''}" data-p="${k}" aria-label="${esc(p.label)} look" style="--a:${p.accent};--b:${p.bg};--c:${p.deep}"><i></i><i></i><i></i><span>${esc(p.label)}</span></button>`).join('')}</div>
+      <div class="row" style="margin-top:14px;gap:10px;flex-wrap:wrap"><label class="row small" for="brand">Their brand colour</label><input type="color" id="brand" value="${esc(content.brandLook?.accent ?? LOOKS[content.industry][content.look].accent)}" aria-label="Brand colour"><button type="button" class="btn ghost sm" id="brandgo">Use it</button>${content.brandLook ? '<button type="button" class="btn ghost sm" id="brandoff">Back to the look\'s colour</button>' : ''}</div>
+      <p class="small muted" style="margin:8px 0 0">The colour is mixed into the page with spectral.js, the way paint mixes, so the tints stay rich.</p></div>
+    <div class="card"><h2>Change something</h2><div class="field"><textarea class="in" id="chg" placeholder="${esc({ restaurant: 'Make the headline about the coffee ceremony, add a vegetarian note to the menu', salon: 'Mention curly hair in the headline, add a note that colour needs a consultation', counsellor: 'Make the approach warmer, add that evening sessions are available', cleaning: 'Lead with move-out cleans, add pets are welcome', contractor: 'Lead with basements, add that permits are handled' }[content?.industry] ?? 'Shorten the headline, rewrite the about section')}…"></textarea></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="apply">Apply change ${ARROW}</button></div></div>` : `<div class="card"><p class="small muted" style="margin:0">This build was made with the old builder, so it can't be restyled. Build it again to use the new design kit.</p></div>`}
     <div class="card"><h2>Ship it</h2><div class="grid g2">
       <div><p class="small muted" style="margin:0 0 10px">Download every file as a zip.</p><button class="btn ghost" id="zip">Download zip</button></div>
@@ -213,12 +283,27 @@ function show() {
   $('#dev').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; device = b.dataset.d; show(); };
   $('#newtab').onclick = () => { const w = open(); if (w) { w.document.open(); w.document.write(cur.files[tab] ?? ''); w.document.close(); } };
   if (content) {
-    $('#pal').onclick = async (e) => { const b = e.target.closest('[data-p]'); if (!b) return; content.palette = b.dataset.p; await restyle(); };
-    $('#fnt').onclick = async (e) => { const b = e.target.closest('[data-f]'); if (!b) return; content.fonts = b.dataset.f; await restyle(); };
+    $('#pal').onclick = async (e) => { const b = e.target.closest('[data-p]'); if (!b) return; content.look = b.dataset.p; delete content.brandLook; await restyle(); };
+    $('#brandgo').onclick = async () => { try { content.brandLook = await brandLook($('#brand').value, LOOKS[content.industry][content.look]); await restyle(); } catch (err) { toast(err.message, true); } };
+    if ($('#brandoff')) $('#brandoff').onclick = async () => { delete content.brandLook; await restyle(); };
     $('#apply').onclick = applyChange;
   }
   $('#zip').onclick = zip;
   $('#push').onclick = push;
+}
+// Brand colour with spectral.js (Kubelka-Munk paint mixing): accent = their colour, tints mixed into the look's paper.
+let spectral = null;
+async function brandLook(hex, base) {
+  if (!spectral) { const m = await import('https://cdn.jsdelivr.net/npm/spectral.js@3.0.0/+esm'); spectral = m.mix ? m : m.default; }
+  const C = (h) => new spectral.Color(h), mix = (a, b, t) => spectral.mix([C(a), 1 - t], [C(b), t]).toString();
+  const lum = (h) => { const n = parseInt(h.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const dark = lum(base.bg) < 0.2;
+  let accent = hex;
+  // keep buttons readable: darken (or lighten on dark looks) by mixing with ink until text on it passes 4.5:1
+  for (let i = 0; i < 6 && Math.max(contrast(accent, '#ffffff'), contrast(accent, base.ink)) < 4.5; i++) accent = mix(accent, dark ? '#ffffff' : '#000000', 0.18);
+  const onAccent = contrast(accent, '#ffffff') >= contrast(accent, base.ink) ? '#ffffff' : base.ink;
+  return { accent, onAccent, surface: mix(base.surface, accent, dark ? 0.06 : 0.05), deep: dark ? base.deep : mix(base.deep, accent, 0.22), label: 'Brand colour' };
 }
 async function restyle() { try { await saveFiles(); show(); } catch (e) { toast(e.message, true); } }
 
@@ -227,7 +312,7 @@ async function applyChange(e) {
   const b = e.currentTarget; busy(b, true, 'Rewriting');
   try {
     const slim = { ...content, menu: content.menu.map((s) => ({ section: s.section, note: s.note, items: s.items.map((i) => ({ name: i.name, price: i.price, desc: i.desc, tags: i.tags })) })), photos: undefined, links: undefined };
-    const raw = await ai(CONTENT_SYSTEM + '\n\nYou are revising existing content. Return ONLY the top-level keys you change (for example {"hero":{...}}), each complete. Change only what is asked. Return "menu" only if the request is about the menu, with every item kept unless asked otherwise.', `Current content:\n${JSON.stringify(slim)}\n\nChange requested: ${ask}`, { json: true, max: 9000 });
+    const raw = await ai(contentSystem(content.industry) + '\n\nYou are revising existing content. Return ONLY the top-level keys you change (for example {"hero":{...}}), each complete. Change only what is asked. Return "menu" only if the request is about the menu, with every item kept unless asked otherwise.', `Current content:\n${JSON.stringify(slim)}\n\nChange requested: ${ask}`, { json: true, max: 9000 });
     const patch = parseJSON(raw);
     if (!patch || typeof patch !== 'object') throw new Error('The AI answer could not be read. Try again.');
     const images = new Map(content.menu.flatMap((s) => s.items.map((i) => [String(i.name).toLowerCase(), i.image])));
