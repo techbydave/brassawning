@@ -129,7 +129,7 @@ function login(msg = '') {
     <img src="assets/mark.svg" alt="" width="48" height="48">
     <h1>Brass Awning<br><em>dashboard.</em></h1>
     <p>Sign in with your dashboard account.</p>
-    <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" placeholder="info@brassawning.com" value="info@brassawning.com" required></div>
     <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>
     <div class="err" role="alert">${esc(msg)}</div>
     <button class="btn lunar" style="height:52px">Sign in ${ARROW}</button></form></div>`;
