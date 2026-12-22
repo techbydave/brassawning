@@ -1,6 +1,9 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=11';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=12';
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
+// This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).
+const mine = (list) => (list ?? []).filter((i) => /@brassawning\.com$/i.test(i.email_address ?? i.emailAddress ?? ''));
+const pick = (list) => list.find((i) => /^info@/i.test(i.email_address ?? i.emailAddress ?? '')) ?? list.find((i) => /^dave@/i.test(i.email_address ?? i.emailAddress ?? '')) ?? list[0];
 const addr = (x) => (typeof x === 'string' ? x : x?.email ?? x?.address ?? (Array.isArray(x) ? x.map(addr).join(', ') : '')) || '';
 const ibAddr = (i) => i?.email_address ?? i?.emailAddress ?? i?.email ?? '';
 
@@ -10,10 +13,10 @@ export async function render(v) {
      <div class="tabs" id="folders">${['inbox', 'sent', 'archive', 'spam', 'trash'].map((f) => `<button data-f="${f}" class="${f === S.folder ? 'on' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
      <span class="spacer"></span><button class="btn ghost sm" id="refresh">Refresh</button></div>
     <div class="card"><div class="list" id="threads"><div class="empty"><span class="spin"></span></div></div></div>`;
-  try { S.inboxes = (await api('mail', 'inboxes')).inboxes; }
+  try { S.inboxes = mine((await api('mail', 'inboxes')).inboxes); }
   catch (e) { $('#threads').innerHTML = setupNote(e); return; }
-  if (!S.inboxes.length) { $('#threads').innerHTML = '<div class="empty">No inboxes yet.</div>'; return; }
-  S.inbox = S.inbox ?? (S.inboxes.find((i) => /hello@brassawning/i.test(ibAddr(i))) ?? S.inboxes[0]).id;
+  if (!S.inboxes.length) { $('#threads').innerHTML = '<div class="empty">No Brass Awning inboxes yet.</div>'; return; }
+  S.inbox = S.inboxes.some((i) => i.id === S.inbox) ? S.inbox : pick(S.inboxes).id;
   $('#ib').innerHTML = S.inboxes.map((i) => `<option value="${esc(i.id)}" ${i.id === S.inbox ? 'selected' : ''}>${esc(ibAddr(i))}</option>`).join('');
   $('#ib').onchange = (e) => { S.inbox = e.target.value; load(); };
   $('#folders').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.folder = b.dataset.f; $$f(); load(); };
@@ -75,7 +78,7 @@ async function open(t) {
 }
 
 export async function compose(pre = {}) {
-  if (!S.inboxes.length) { try { S.inboxes = (await api('mail', 'inboxes')).inboxes; S.inbox = (S.inboxes.find((i) => /hello@brassawning/i.test(ibAddr(i))) ?? S.inboxes[0])?.id; } catch (e) { return toast(e.message, true); } }
+  if (!S.inboxes.length) { try { S.inboxes = mine((await api('mail', 'inboxes')).inboxes); S.inbox = pick(S.inboxes)?.id; } catch (e) { return toast(e.message, true); } }
   drawer(`<h2 style="margin:0 0 16px;font-size:24px;letter-spacing:-.03em">New email</h2>
     <div class="grid">
       <div class="field"><label for="from">From</label><select class="in" id="from">${S.inboxes.map((i) => `<option value="${esc(i.id)}" ${i.id === S.inbox ? 'selected' : ''}>${esc(ibAddr(i))}</option>`).join('')}</select></div>

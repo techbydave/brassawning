@@ -142,7 +142,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=10`);
+    const mod = await import(`./pages/${known}.js?v=11`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });

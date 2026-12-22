@@ -1,4 +1,4 @@
-import { sb, api, esc, header, today, fmtTime, ago, ARROW, badge } from '../core.js?v=11';
+import { sb, api, esc, header, today, fmtTime, ago, ARROW, badge } from '../core.js?v=12';
 
 export async function render(v) {
   const hour = new Date().getHours();
@@ -8,7 +8,7 @@ export async function render(v) {
   <div class="grid g4">
     <div class="card navy stat"><div class="k">Website visits today</div><div class="v" id="s-vt">–</div><div class="d" id="s-v7">loading</div></div>
     <div class="card stat"><div class="k">Calls due</div><div class="v" id="s-calls">–</div><div class="d">follow-ups for today or earlier</div></div>
-    <div class="card stat"><div class="k">Unread email</div><div class="v" id="s-mail">–</div><div class="d" id="s-mail-d">hello@brassawning.com</div></div>
+    <div class="card stat"><div class="k">Unread email</div><div class="v" id="s-mail">–</div><div class="d" id="s-mail-d">Brass Awning inboxes</div></div>
     <div class="card stat"><div class="k">Scheduled posts</div><div class="v" id="s-posts">–</div><div class="d" id="s-posts-d">Instagram + LinkedIn</div></div>
   </div>
   <div class="grid g2" style="margin-top:18px">
@@ -50,7 +50,8 @@ export async function render(v) {
 
   // mail
   api('mail', 'inboxes').then(async ({ inboxes }) => {
-    const ib = inboxes.find((i) => /hello@brassawning\.com/i.test(i.email_address ?? i.emailAddress ?? '')) ?? inboxes[0];
+    const own = inboxes.filter((i) => /@brassawning\.com$/i.test(i.email_address ?? i.emailAddress ?? ''));
+    const ib = own.find((i) => /^info@/i.test(i.email_address ?? i.emailAddress ?? '')) ?? own[0];
     if (!ib) throw new Error('No inboxes yet.');
     const { threads } = await api('mail', 'threads', { inbox: ib.id, folder: 'inbox' });
     const unread = threads.filter((t) => t.read === false).length;
