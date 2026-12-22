@@ -93,7 +93,7 @@ export function render(d, L) {
   const ld = jsonLd(d, 'LocalBusiness', { makesOffer: services.slice(0, 30).map((s) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: s.name }, price: money(s.price) ? String(s.price).replace(/[^0-9.]/g, '') : undefined, priceCurrency: money(s.price) ? 'CAD' : undefined })) });
 
   const doodle = `<css-doodle>
-  :doodle{@grid:7x6/100% 100%;grid-gap:6px;background:rgba(0,0,0,.06)}
+  :doodle{@grid:6x7/100% 100%;grid-gap:6px;background:rgba(0,0,0,.06)}
   background:linear-gradient(@p(140deg,150deg,160deg),${L.tileA},@p(${L.tileB},${L.tileA},${L.tileB}));
   border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(0,0,0,.05);
 </css-doodle>`;

@@ -152,7 +152,7 @@ export function render(d, L) {
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches){(async function(){try{
 const THREE=await import('${LIB.three}');const stage=document.getElementById('stage'),cv=document.getElementById('frame');
 const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
-const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.1,100);cam.position.set(11,8.2,13);cam.lookAt(0,2.3,0);
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.1,100);cam.position.set(14.5,10.5,17);cam.lookAt(0,2.2,0);
 const ${frame.toString().replace(/^function frame/, 'frame = function')};const segs=frame();const pos=new Float32Array(segs.length*6);segs.forEach(function(s,i){pos.set(s,i*6)});
 const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setDrawRange(0,0);
 const mat=new THREE.LineBasicMaterial({color:'${L.draw}',transparent:true,opacity:.95});const grp=new THREE.Group();grp.add(new THREE.LineSegments(geo,mat));
@@ -161,7 +161,7 @@ function size(){const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,fal
 let built=0,t0=performance.now(),tx=0,cx=0,scrollR=0,raf=0;const total=segs.length*2;
 function draw(){r.render(sc,cam)}
 function tick(now){raf=0;if(!stage.classList.contains('live'))stage.classList.add('live');built=Math.min(total,Math.floor(((now-t0)/2600)*total));geo.setDrawRange(0,built);cx+=(tx+scrollR-cx)*.08;grp.rotation.y=-.35+cx;draw();if(built<total||Math.abs(tx+scrollR-cx)>.001)raf=requestAnimationFrame(tick)}
-raf=requestAnimationFrame(tick);
+raf=requestAnimationFrame(tick);setTimeout(function(){if(built<total)stage.classList.remove('live')},4500);
 addEventListener('pointermove',function(ev){tx=(ev.clientX/innerWidth-.5)*.5;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 addEventListener('scroll',function(){scrollR=Math.min(1,scrollY/innerHeight)*.6;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
 }catch(err){document.getElementById('stage').classList.remove('live')}})()}
