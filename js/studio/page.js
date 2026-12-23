@@ -2,10 +2,10 @@
 // The AI and the editor only change the JSON; layout, type, light and motion live here. The base CSS is the finished,
 // still page. The runtime adds motion on top by writing scroll progress into --p, so a page with no JavaScript,
 // reduced motion or an old browser is always complete and readable.
-import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=3';
-import { THEMES } from './themes.js?v=3';
-import { RUNTIME, EDITOR } from './runtime.js?v=3';
-import { css } from './style.js?v=3';
+import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=4';
+import { THEMES, FONTS } from './themes.js?v=4';
+import { RUNTIME, EDITOR } from './runtime.js?v=4';
+import { css } from './style.js?v=4';
 
 export const TYPES = {
   hero: 'Hero', drift: 'Drifting photo wall', scene: 'Full-screen photo', statement: 'Big statement', panels: 'Opening panels', stack: 'Stacking cards', rail: 'Sideways gallery', feature: 'Picture and text',
@@ -23,12 +23,19 @@ const link = (h) => { const u = str(h, 500); return /^(https?:\/\/|mailto:|tel:|
 const pic = (u) => (/^https:\/\/[^\s"'<>\\]+$/i.test(String(u ?? '')) ? String(u) : '');
 export const newId = () => Math.random().toString(36).slice(2, 8);
 
+const mix = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+// A page may carry its own palette. bg and ink are needed; the rest falls back to them.
+function paint(c) {
+  if (!c || !HEX.test(c.bg ?? '') || !HEX.test(c.ink ?? '')) return null; const o = { bg: c.bg, ink: c.ink };
+  for (const k of ['ac', 'pn', 'g1', 'g2', 'g3']) if (HEX.test(c[k] ?? '')) o[k] = c[k];
+  if (Number.isFinite(c.r)) o.r = Math.max(0, Math.min(40, c.r)); return o;
+}
 // Cleans anything (AI output, an old save) into a page the renderer can trust.
 const LISTY = { ticker: 14, panels: 6, stack: 6, rail: 8, grid: 7, steps: 6, list: 24, plans: 4, faq: 10 };
 export function clean(p) {
   const x = p && typeof p === 'object' ? p : {};
   const out = { v: 2, name: str(x.name, 60) || 'Untitled', theme: THEMES[x.theme] ? x.theme : 'slate', motion: ['full', 'calm', 'off'].includes(x.motion) ? x.motion : 'full',
-    accent: HEX.test(x.accent ?? '') ? x.accent : '', cta: str(x.cta, 28), tagline: str(x.tagline, 120), email: str(x.email, 120), phone: str(x.phone, 40), address: str(x.address, 160),
+    accent: HEX.test(x.accent ?? '') ? x.accent : '', font: Object.hasOwn(FONTS, x.font ?? '') ? x.font : '', colors: paint(x.colors), cta: str(x.cta, 28), tagline: str(x.tagline, 120), email: str(x.email, 120), phone: str(x.phone, 40), address: str(x.address, 160),
     seo: { title: str(x.seo?.title, 70), description: str(x.seo?.description, 170) }, sections: [] };
   const ids = new Set();
   for (const s of (Array.isArray(x.sections) ? x.sections : []).slice(0, 16)) {
@@ -57,6 +64,9 @@ export function cleanSection(s) {
 }
 const media = (s) => ({ ...(ART_IDS.includes(s.art) ? { art: s.art } : {}), ...(pic(s.img) ? { img: pic(s.img) } : {}), ...(str(s.alt, 140) ? { alt: str(s.alt, 140) } : {}) });
 // Library pictures still on the page (used by Publish to pack them, and to warn that they are samples).
+// Wide objects would hide most of a two-word headline, so its longest word is drawn again in front of them.
+const WIDE = ['burger', 'shades', 'armchair', 'camera', 'vinyl', 'clapper', 'disco', 'trophy', 'planet', 'phone3', 'roller'], DARK = ['camera', 'vinyl', 'clapper'];
+const front = (s, t) => { const w = (s.title ?? '').split(' '); if (s.img || w.length !== 2 || !WIDE.includes(s.art) || (DARK.includes(s.art) && contrast(t.ink, '#000000') < 6)) return ''; const k = w[0].length > w[1].length ? 0 : 1; return `<div class="fwd" aria-hidden="true" style="--n:${Math.max(4, s.title.length)}">${w.map((x, i) => `<span${i === k ? '' : ' class="no"'}>${esc(x)}</span>`).join(' ')}</div>`; };
 export function pictures(page) { const got = new Set(); for (const s of clean(page).sections) for (const o of [s, ...(s.items ?? [])]) { if (o.art && !o.img && !(o === s && ['liquid', 'particles', 'orbit', 'float', 'tunnel'].includes(s.layout))) got.add(o.art); if (o === s) wallOf(s).forEach((a) => got.add(a)); } return [...got]; }
 // every library picture a multi-picture section really shows
 const wallOf = (s) => (['orbit', 'tunnel'].includes(s.layout) || s.type === 'drift' ? ringOf(s) : s.layout === 'float' && !s.img ? s.arts ?? [] : s.layout === 'spotlight' && s.arts ? s.arts.slice(0, 1) : []);
@@ -65,11 +75,14 @@ const FLY = [[-31, -17], [30, 14], [-25, 21], [33, -20], [-37, 3], [24, 25], [-1
 const ringOf = (s) => (s.arts?.length >= 5 ? s.arts : ['sgold', 'court', 'still', 'florist', 'chrome', 'cup_a', 'house', 'speaker_a']);
 
 export function themeOf(p) {
-  const t = { ...THEMES[p.theme] };
+  const t = { ...THEMES[p.theme] }, c = p.colors;
+  if (p.font && FONTS[p.font]) Object.assign(t, FONTS[p.font]);
+  if (c) Object.assign(t, { bg: c.bg, ink: contrast(c.bg, c.ink) >= 4.5 ? c.ink : best(c.bg, '#ffffff', '#0b0b0b'), ac: c.ac ?? c.ink, pn: c.pn ?? c.ink, r: c.r ?? t.r, glow: [c.bg, c.g1 ?? c.ac ?? c.ink, c.g2 ?? c.ac ?? c.ink, c.g3 ?? c.pn ?? c.bg] });
+  if (c) t.glow = t.glow.map((g) => { for (let k = 0; k < 10 && contrast(g, t.ink) < 4.5; k++) g = mix(g, t.bg, 0.2); return g; }); // text sits on the moving light, so it never gets close to the text colour
   if (p.accent) t.ac = p.accent;
   t.dark = lum(t.bg) < 0.2;
   t.on = best(t.ac, t.bg, t.ink, '#ffffff', '#000000'); t.pi = best(t.pn, t.bg, t.ink, '#ffffff', '#000000');
-  t.link = contrast(t.ac, t.bg) >= 4.5 ? t.ac : t.ink; t.gi = lum(t.glow[0]) < 0.3 ? '#ffffff' : t.ink;
+  t.link = contrast(t.ac, t.bg) >= 4.5 ? t.ac : t.ink; t.gi = !c && lum(t.glow[0]) < 0.3 ? '#ffffff' : t.ink;
   return t;
 }
 
@@ -94,8 +107,8 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
     const foot = `<div class="w low">${lead || '<span></span>'}${acts(s, b)}</div>`;
     switch (s.type) {
       case 'hero':
-        if (s.layout === 'depth') return `<section class="hero depth" ${id} data-p="leave">${h1}<div class="obj"${M(b)}>${im(s, true)}</div>${foot}</section>`;
-        if (s.layout === 'float') { const a = s.img ? [0] : s.arts; return `<section class="hero float" ${id} data-p="leave"><div class="bits" data-fx="float"${M(b)}>${FLOAT.map(([x, y, w, d, r, z], i) => `<i style="left:${x}%;top:${y}%;--w:${w};--d:${d};--r:${r}deg;--i:${i};z-index:${z ? 3 : 0}"><img src="${esc(s.img || src(a[i % a.length]))}" alt=""></i>`).join('')}</div><div class="w tx">${h1}</div>${foot}</section>`; }
+        if (s.layout === 'depth') return `<section class="hero depth" ${id} data-p="leave">${h1}<div class="obj"${M(b)}>${im(s, true)}</div>${edit ? '' : front(s, t)}${foot}</section>`;
+        if (s.layout === 'float') { const a = s.img ? [0] : s.arts; return `<section class="hero float" ${id} data-p="leave"><div class="bits" data-fx="float"${M(b)}>${FLOAT.map(([x, y, w, d, r, z], i) => `<i style="left:${x}%;top:${y}%;--w:${w};--d:${d};--r:${r}deg;--i:${i};z-index:${z ? 1 : 0}"><img src="${esc(s.img || src(a[i % a.length]))}" alt=""></i>`).join('')}</div><div class="w tx">${h1}</div>${foot}</section>`; }
         if (s.layout === 'tunnel') { const a = s.img ? [null, ...ringOf(s)] : ringOf(s), n = 10; return `<section class="hero tunnel" ${id} data-p="pin"><div class="pin"><div class="fly" aria-hidden="true">${FLY.map(([x, y], i) => `<i style="--x:${x};--y:${y};--i:${i};--n:${n}"><img src="${esc(a[i % a.length] ? src(a[i % a.length]) : s.img)}" alt=""></i>`).join('')}</div><div class="w tx">${h1}</div>${foot}</div></section>`; }
         if (s.layout === 'mask') { const u = esc(s.img || (s.art ? src(s.art) : '')); return `<section class="hero mask" ${id} data-p="pin"><div class="pin">${fig(s, b, { p: '', eager: true })}<h1${E(b + '.title')} style="--n:${fit(s.title, true)}${u ? `;background-image:url(&quot;${u}&quot;)` : ''}">${esc(s.title)}</h1>${foot}</div></section>`; }
         if (s.layout === 'spotlight') { const two = s.arts?.[0]; return `<section class="hero spot over" ${id} data-p="leave" data-fx="spot">${fig(s, b, { p: '', eager: true })}<div class="fig two${two ? '' : ' same'}" aria-hidden="true">${im(two ? { art: two } : s, true)}</div><div class="tx"><div class="w">${h1}</div>${foot}</div></section>`; }
@@ -113,7 +126,7 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
       case 'stack': return `<section class="s stack" ${id}><div class="w">${h2}<div>${its.map((x, i) => `<article class="card" data-p="cover">${fig(x, `${b}.items.${i}`, { p: '' })}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}<div>${T('p', x.body, `${b}.items.${i}.body`)}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</div></div></article>`).join('')}</div></div></section>`;
       case 'rail': return `<section class="s rail" ${id} data-p="pin"><div class="pin"><div class="w" style="width:100%">${h2}</div><div class="track" tabindex="0" role="group" aria-label="${esc(s.title)}">${its.map((x, i) => `<article>${fig(x, `${b}.items.${i}`, { p: '' })}<div class="hd2">${T('h3', x.title, `${b}.items.${i}.title`)}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</div>${T('p', x.body, `${b}.items.${i}.body`)}</article>`).join('')}</div></div></section>`;
       case 'feature': return `<section class="s feature${s.flip ? ' flip' : ''}" ${id}><div class="w">${fig(s, b, { p: 'enter' })}<div>${h2}${lead}${acts(s, b)}</div></div></section>`;
-      case 'grid': return `<section class="s grid" ${id}><div class="w">${h2}<div class="cells n${its.length}">${its.map((x, i) => { const has = x.img || x.art; return `<article class="cell${has ? ' pic' : ''}"${IN(i % 3)}>${has ? fig(x, `${b}.items.${i}`) : ''}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</div></article>`; }).join('')}</div></div></section>`;
+      case 'grid': return `<section class="s grid" ${id}><div class="w">${h2}<div class="cells n${its.length}">${its.map((x, i) => { const has = x.img || x.art, cut = !x.img && isCut(x.art); return `<article class="cell${cut ? ' ob' : has ? ' pic' : ''}"${IN(i % 3)}>${has ? fig(x, `${b}.items.${i}`) : ''}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</div></article>`; }).join('')}</div></div></section>`;
       case 'steps': return `<section class="s steps" ${id}><div class="w">${h2}<ol data-p="line"><i aria-hidden="true"></i>${its.map((x, i) => `<li>${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</li>`).join('')}</ol></div></section>`;
       case 'list': return `<section class="s lst" ${id}><div class="w">${h2}<ul class="rows" data-fx="peek">${its.map((x, i) => `<li>${x.img || x.art ? `<span class="pk" aria-hidden="true"${M(`${b}.items.${i}`)}>${im(x)}</span>` : ''}${T('h3', x.title, `${b}.items.${i}.title`)}${x.body ? T('p', x.body, `${b}.items.${i}.body`) : '<p></p>'}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</li>`).join('')}</ul>${s.note ? `<p class="nt"${E(b + '.note')}>${esc(s.note)}</p>` : ''}</div></section>`;
       case 'plans': return `<section class="s" ${id}><div class="w">${h2}<div class="pl">${its.map((x, i) => `<article${IN(i)}>${T('h3', x.title, `${b}.items.${i}.title`)}${x.meta ? `<p class="pr"><span${E(`${b}.items.${i}.meta`)}>${esc(x.meta)}</span>${x.per ? `<small${E(`${b}.items.${i}.per`)}>${esc(x.per)}</small>` : ''}</p>` : ''}${T('p', x.body, `${b}.items.${i}.body`)}${x.points?.length ? `<ul>${x.points.map((q, j) => `<li${E(`${b}.items.${i}.points.${j}`)}>${esc(q)}</li>`).join('')}</ul>` : ''}<a class="b${i === 1 ? '' : ' o'}" href="#contact"${E(`${b}.items.${i}.cta`)}>${esc(x.cta || 'Choose ' + x.title)}</a></article>`).join('')}</div></div></section>`;
@@ -141,7 +154,7 @@ ${cls ? `<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&'Int
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="hd${over ? ' ov' : ''}${over && first.layout !== 'liquid' ? ' ph' : ''}"><div class="w"><a class="logo" href="#top">${esc(p.name)}</a><nav aria-label="Main">${nav.map(([l, i]) => `<a href="#${i}">${esc(l)}</a>`).join('')}</nav>${has || p.cta ? `<a class="b" href="#contact">${esc(p.cta || 'Contact')}</a>` : ''}</div></header>
+<header class="hd${over ? ' ov' : ''}${over && first.layout !== 'liquid' ? ' ph' : ''}"><div class="w"><a class="logo" href="#top" style="--c:${p.name.length}">${esc(p.name)}</a><nav aria-label="Main">${nav.map(([l, i]) => `<a href="#${i}">${esc(l)}</a>`).join('')}</nav>${has || p.cta ? `<a class="b" href="#contact">${esc(p.cta || 'Contact')}</a>` : ''}</div></header>
 <main id="main"><span id="top"></span>
 ${p.sections.map(block).join('\n')}
 </main>

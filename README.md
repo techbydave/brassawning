@@ -8,7 +8,7 @@ Private dashboard for Brass Awning at **dashboard.brassawning.com** (GitHub Page
 | Mail | Resend inboxes (info@brassawning.com and others): read, reply, compose, AI drafts |
 | Calls & leads | The lead list: tap to call, log the outcome, automatic follow-up dates, AI call scripts |
 | Website visits | brassawning.com traffic from `t.js` (no cookies) |
-| Site builder | Describe a site or pick one of 20 templates, then change it by chat, by clicking on the page, or section by section. Undo, brand colour, own photos, zip or GitHub Pages. "Build from their links" (`#/build/client`) is the industry builder with menu import and owner dashboard |
+| Site builder | Describe a site or pick one of 80 templates, then change it by chat, by clicking on the page, or section by section. Undo, brand colour, own photos, zip or GitHub Pages. "Build from their links" (`#/build/client`) is the industry builder with menu import and owner dashboard |
 | Studio | Photo posts, carousels and Reels from a prompt, in the brand; post or schedule to Instagram and LinkedIn through Zernio |
 | Schedule | Everything queued in Zernio |
 | Engines | GitHub repos that render videos (built-in engine, Remotion, …) |

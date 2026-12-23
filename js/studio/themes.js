@@ -24,3 +24,23 @@ export const THEMES = {
   site: T('Hard hat', '#eeeeea', '#151515', '#ff6a13', '#151515', ['#151515', '#ff6a13', '#4b5a66', '#ffc08a'], 6, 700, 0.94, '-.055em', 'Archivo', 'Archivo', 'family=Archivo:wght@400;500;600;700', { cw: 0.56, lh: 0.9 }),
   gallery: T('White gallery', '#f1f1ef', '#0b0b0b', '#2c2cf0', '#0b0b0b', ['#f1f1ef', '#2c2cf0', '#ff5d2e', '#b9b9ff'], 0, 700, 1.02, '-.06em', 'Familjen Grotesk', 'Familjen Grotesk', 'family=Familjen+Grotesk:wght@400;500;600;700', { cw: 0.52, lh: 0.88 }),
 };
+
+// Type can also be chosen apart from the colours. Every theme's own type is available by the theme's name, plus these.
+const MORE = {
+  caprasimo: { label: 'Caprasimo', fd: '"Caprasimo",Georgia,serif', fb: '"Figtree",system-ui,sans-serif', dw: 400, k: 0.9, ls: '-.035em', cw: 0.63, fonts: 'family=Caprasimo&family=Figtree:wght@400;500;600', lh: 0.92 },
+  fredoka: { label: 'Fredoka', fd: '"Fredoka",system-ui,sans-serif', fb: '"Figtree",system-ui,sans-serif', dw: 600, k: 0.98, ls: '-.04em', cw: 0.54, fonts: 'family=Fredoka:wght@600&family=Figtree:wght@400;500;600', lh: 0.9 },
+  slab: { label: 'Alfa Slab One', fd: '"Alfa Slab One",Georgia,serif', fb: '"Figtree",system-ui,sans-serif', dw: 400, k: 0.84, ls: '-.03em', cw: 0.66, fonts: 'family=Alfa+Slab+One&family=Figtree:wght@400;500;600', lh: 0.94 },
+  cinzel: { label: 'Cinzel', fd: '"Cinzel",Georgia,serif', fb: '"Karla",system-ui,sans-serif', dw: 500, k: 0.84, ls: '-.04em', cw: 0.64, fonts: 'family=Cinzel:wght@500&family=Karla:wght@400;500;600', lh: 0.98 },
+  manrope: { label: 'Manrope', fd: '"Manrope",system-ui,sans-serif', fb: '"Manrope",system-ui,sans-serif', dw: 700, k: 0.92, ls: '-.06em', cw: 0.53, fonts: 'family=Manrope:wght@400;500;600;700', lh: 0.94 },
+  krona: { label: 'Krona One', fd: '"Krona One",system-ui,sans-serif', fb: '"Outfit",system-ui,sans-serif', dw: 400, k: 0.68, ls: '-.06em', cw: 0.74, fonts: 'family=Krona+One&family=Outfit:wght@400;500;600', lh: 1 },
+  tenor: { label: 'Tenor Sans', fd: '"Tenor Sans",system-ui,sans-serif', fb: '"Karla",system-ui,sans-serif', dw: 400, k: 0.96, ls: '-.045em', cw: 0.62, fonts: 'family=Tenor+Sans&family=Karla:wght@400;500;600', lh: 0.96 },
+  abril: { label: 'Abril Fatface', fd: '"Abril Fatface",Georgia,serif', fb: '"Figtree",system-ui,sans-serif', dw: 400, k: 1, ls: '-.03em', cw: 0.58, fonts: 'family=Abril+Fatface&family=Figtree:wght@400;500;600', lh: 0.92 },
+  bebas: { label: 'Bebas Neue', fd: '"Bebas Neue",system-ui,sans-serif', fb: '"Barlow",system-ui,sans-serif', dw: 400, k: 1.34, ls: '-.01em', cw: 0.4, fonts: 'family=Bebas+Neue&family=Barlow:wght@400;500;600', up: 1, lh: 0.84 },
+  dmserif: { label: 'DM Serif Display', fd: '"DM Serif Display",Georgia,serif', fb: '"Figtree",system-ui,sans-serif', dw: 400, k: 1.02, ls: '-.035em', cw: 0.52, fonts: 'family=DM+Serif+Display&family=Figtree:wght@400;500;600', lh: 0.92 },
+  righteous: { label: 'Righteous', fd: '"Righteous",system-ui,sans-serif', fb: '"Outfit",system-ui,sans-serif', dw: 400, k: 0.94, ls: '-.03em', cw: 0.55, fonts: 'family=Righteous&family=Outfit:wght@400;500;600', lh: 0.94 },
+  space: { label: 'Space Grotesk', fd: '"Space Grotesk",system-ui,sans-serif', fb: '"Space Grotesk",system-ui,sans-serif', dw: 600, k: 0.92, ls: '-.06em', cw: 0.52, fonts: 'family=Space+Grotesk:wght@400;500;600', lh: 0.94 },
+  rubik: { label: 'Rubik', fd: '"Rubik",system-ui,sans-serif', fb: '"Rubik",system-ui,sans-serif', dw: 800, k: 0.88, ls: '-.05em', cw: 0.58, fonts: 'family=Rubik:wght@400;500;600;800', lh: 0.92 },
+  playfair: { label: 'Playfair Display', fd: '"Playfair Display",Georgia,serif', fb: '"Karla",system-ui,sans-serif', dw: 500, k: 0.98, ls: '-.04em', cw: 0.56, fonts: 'family=Playfair+Display:wght@500&family=Karla:wght@400;500;600', lh: 0.96 },
+};
+const typeOf = ({ fd, fb, dw, k, ls, cw, fonts, up, lh }) => ({ label: fd.split('"')[1], fd, fb, dw, k, ls, cw, fonts, up, lh });
+export const FONTS = { ...Object.fromEntries(Object.entries(THEMES).map(([n, t]) => [n, typeOf(t)])), ...Object.fromEntries(Object.entries(MORE).map(([n, t]) => [n, typeOf(t)])) };

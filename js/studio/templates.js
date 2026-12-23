@@ -1,5 +1,6 @@
-// Twenty starting points. The businesses are made up, and there are no reviews, awards or statistics in any of them,
+// The first twenty starting points (sixty more are in more.js). The businesses are made up, and there are no reviews, awards or statistics in any of them,
 // so nothing false is left behind when a real owner's words go in. Prices are samples.
+import { MORE_TEMPLATES } from './more.js?v=4';
 const i = (title, body, x = {}) => ({ title, body, ...x });
 const S = (type, x) => ({ type, ...x });
 export const CATEGORIES = ['All', 'Food and stays', 'Shops', 'Services', 'Apps and software', 'Creative', 'Events'];
@@ -135,4 +136,7 @@ const ALL = [
     S('contact', { title: 'What needs fixing?', body: 'An address, a photo and a rough budget is plenty.', cta: 'Get a quote' })] } },
 ];
 const ORDER = ['glaze', 'darkroom', 'site', 'navy', 'speaker', 'alpine', 'emerald', 'undertow', 'blush', 'pulp', 'slate', 'iron', 'ember', 'gallery', 'velvet', 'butter', 'afterdark', 'mist', 'petal', 'daylight'];
-export const TEMPLATES = ORDER.map((id) => ALL.find((t) => t.id === id));
+// The gallery deals one from each category in turn, so neighbours never look alike.
+const every = [...ORDER.map((id) => ALL.find((t) => t.id === id)), ...MORE_TEMPLATES];
+const piles = CATEGORIES.slice(1).map((c) => { const p = every.filter((t) => t.cat === c), old = p.filter((t) => ORDER.includes(t.id)), fresh = p.filter((t) => !ORDER.includes(t.id)); return Array.from({ length: p.length }, (_, k) => (k % 3 === 2 && old.length) || !fresh.length ? old.shift() : fresh.shift()); });
+export const TEMPLATES = Array.from({ length: Math.max(...piles.map((p) => p.length)) }, (_, k) => piles.map((p) => p[k])).flat().filter(Boolean);

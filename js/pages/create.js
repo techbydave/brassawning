@@ -1,8 +1,8 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=22';
-import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=3';
-import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=3';
-import { THEMES } from '../studio/themes.js?v=3';
-import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=3';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=23';
+import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=4';
+import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=4';
+import { THEMES, FONTS } from '../studio/themes.js?v=4';
+import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=4';
 
 // Prompt-first site builder. A site is one JSON page; the AI proposes changes to it, clean() checks them, and
 // the preview, the zip and GitHub all come from the same render.
@@ -32,17 +32,23 @@ function home() {
       <div class="row"><span id="picked" class="small"></span><span class="spacer"></span><button class="sb-send" type="submit" aria-label="Build the website">${IC.send}</button></div></form>
     <div class="sb-ideas">${IDEAS.map((x) => `<button type="button">${esc(x)}</button>`).join('')}</div></section>
   <section id="mine"></section>
-  <div class="sb-bar"><h2>Start from a template</h2><div class="tabs" id="cats">${CATEGORIES.map((c) => `<button data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+  <div class="sb-bar"><h2>Start from a template</h2><div class="tabs" id="cats">${CATEGORIES.map((c) => `<button data-c="${esc(c)}">${esc(c)} <i>${c === 'All' ? TEMPLATES.length : TEMPLATES.filter((t) => t.cat === c).length}</i></button>`).join('')}</div><input class="in sb-find" id="find" type="search" placeholder="Search templates" aria-label="Search templates"></div>
   <div class="sb-grid" id="tg"></div>`;
   const area = $('#p');
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; io.unobserve(e.target); const t = TEMPLATES.find((x) => x.id === e.target.dataset.t); if (t) thumb(e.target.querySelector('.sb-th'), t.page); }), { rootMargin: '500px' });
+  // Only templates near the screen hold a live page. The rest are plain colour, so eighty of them stay light.
+  const io = new IntersectionObserver((es) => es.forEach((e) => { const box = e.target.querySelector('.sb-th'), t = TEMPLATES.find((x) => x.id === e.target.dataset.t); if (!box || !t) return; if (e.isIntersecting) { if (!box.firstChild) thumb(box, t.page); } else box.replaceChildren(); }), { rootMargin: '700px' });
+  let find = '';
+  const hit = (t) => (cat === 'All' || t.cat === cat) && find.split(' ').every((w) => `${t.label} ${t.note} ${t.page.name} ${t.page.tagline} ${t.cat}`.toLowerCase().includes(w));
   const paint = () => {
     $$('#cats button').forEach((b) => { const on = b.dataset.c === cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    $('#tg').innerHTML = TEMPLATES.filter((t) => cat === 'All' || t.cat === cat).map((t) => `<article class="sb-t" data-t="${t.id}"><button class="sb-th" type="button" data-a="look" aria-label="Preview the ${esc(t.label)} template" style="background:${THEMES[t.page.theme].bg}"></button><div class="row"><div class="grow"><b>${esc(t.label)}</b><small>${esc(t.note)}</small></div><button class="btn sm" type="button" data-a="use">Use</button></div></article>`).join('');
-    $$('.sb-t').forEach((x) => io.observe(x));
+    io.disconnect(); const list = TEMPLATES.filter(hit);
+    $('#tg').innerHTML = list.map((t) => `<article class="sb-t" data-t="${t.id}"><button class="sb-th" type="button" data-a="look" aria-label="Preview the ${esc(t.label)} template" style="background:${themeOf(clean(t.page)).bg}"></button><div class="row"><div class="grow"><b>${esc(t.label)}</b><small>${esc(t.note)}</small></div><button class="btn sm" type="button" data-a="use">Use</button></div></article>`).join('');
+    if (!list.length) $('#tg').innerHTML = `<p class="muted">No template matches that. Describe the business in the box above and the AI will design one.</p>`;
+    $$('#tg .sb-t').forEach((x) => io.observe(x));
   };
   const setPick = (t) => { pick = t; $('#picked').innerHTML = t ? `Starting from <b>${esc(t.label)}</b> <button type="button" id="unpick">Remove</button>` : ''; if (t) $('#unpick').onclick = () => setPick(null); };
   paint();
+  $('#find').oninput = (e) => { find = e.target.value.trim().toLowerCase(); paint(); };
   $('#cats').onclick = (e) => { const b = e.target.closest('button'); if (b) { cat = b.dataset.c; paint(); } };
   $('#tg').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const t = TEMPLATES.find((x) => x.id === b.closest('.sb-t').dataset.t); b.dataset.a === 'use' ? create(t.page, null, t) : look(t, () => { setPick(t); area.focus(); area.scrollIntoView({ block: 'center' }); }); };
   $$('.sb-ideas button').forEach((b) => { b.onclick = () => { area.value = b.textContent; area.focus(); }; });
@@ -215,12 +221,17 @@ function sectionPanel(el) {
 }
 function stylePanel(el) {
   el.className = 'sb-sty'; el.onclick = null;
-  el.innerHTML = `<div class="sb-ths">${Object.entries(THEMES).map(([k, t]) => `<button data-t="${k}" class="${page.theme === k ? 'on' : ''}" style="background:${t.bg};color:${t.ink}"><b style='font-family:${t.fd};font-weight:${t.dw}'>${esc(t.label)}</b><span>${[t.ac, t.alt, t.soft].map((c) => `<i style="background:${c}"></i>`).join('')}</span></button>`).join('')}</div>
+  el.innerHTML = `<div class="sb-ths">${Object.entries(THEMES).map(([k, t]) => `<button data-t="${k}" class="${!page.colors && page.theme === k ? 'on' : ''}" style="background:${t.bg};color:${t.ink}"><b style='font-family:${t.fd};font-weight:${t.dw}'>${esc(t.label)}</b><span>${[t.ac, t.alt, t.soft].map((c) => `<i style="background:${c}"></i>`).join('')}</span></button>`).join('')}</div>
+    <div class="field"><label for="fo">Lettering</label><select class="in" id="fo"><option value="">The style's own</option>${[...new Map(Object.entries(FONTS).map(([k, f]) => [f.label, k]))].sort().map(([l, k]) => `<option value="${k}"${page.font && FONTS[page.font].label === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div class="field"><label>Page and text colours</label><div class="row"><input type="color" class="sb-cl" id="cb" aria-label="Page colour" value="${themeOf(page).bg}"><input type="color" class="sb-cl" id="ci" aria-label="Text colour" value="${themeOf(page).ink}"></div></div>
     <div class="field"><label for="ac">Main colour</label><div class="row"><input type="color" id="ac" value="${themeOf(page).ac}">${page.accent ? '<button class="btn ghost sm" id="acx">Use the style\'s own</button>' : ''}</div></div>
     <div class="field"><label>Scroll motion</label><div class="tabs" id="mo">${[['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']].map(([k, l]) => `<button data-k="${k}" class="${page.motion === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     ${[['email', 'Email for the contact form', 'email'], ['phone', 'Phone', 'tel'], ['address', 'Address', 'text'], ['cta', 'Button at the top', 'text'], ['tagline', 'Line in the footer', 'text']].map(([k, l, t]) => `<div class="field"><label for="f-${k}">${l}</label><input class="in" id="f-${k}" type="${t}" value="${esc(page[k])}"></div>`).join('')}`;
   const ok = () => { if (working) toast('Wait for the current change to finish.', true); return !working; };
-  $$('.sb-ths button').forEach((b) => { b.onclick = () => ok() && set({ ...page, theme: b.dataset.t, accent: '' }); });
+  $$('.sb-ths button').forEach((b) => { b.onclick = () => ok() && set({ ...page, theme: b.dataset.t, accent: '', colors: null, font: '' }); });
+  $('#fo').onchange = (e) => ok() && set({ ...page, font: e.target.value });
+  const recolour = (k, v) => { if (!ok()) return; const t = themeOf(page), c = { bg: t.bg, ink: t.ink, ac: t.ac, pn: t.pn, g1: t.glow[1], g2: t.glow[2], g3: t.glow[3], r: t.r, [k]: v }; set({ ...page, colors: c }); if (themeOf(page).ink !== c.ink) toast('That text would be too hard to read, so a clearer colour is used.'); };
+  $('#cb').onchange = (e) => recolour('bg', e.target.value); $('#ci').onchange = (e) => recolour('ink', e.target.value);
   $('#ac').onchange = (e) => ok() && set({ ...page, accent: e.target.value }); if ($('#acx')) $('#acx').onclick = () => ok() && set({ ...page, accent: '' });
   $('#mo').onclick = (e) => { const b = e.target.closest('button'); if (b && ok()) set({ ...page, motion: b.dataset.k }); };
   for (const k of ['email', 'phone', 'address', 'cta', 'tagline']) $('#f-' + k).onchange = (e) => ok() && set({ ...page, [k]: e.target.value });
@@ -265,6 +276,8 @@ Rules:
 - Sentence case. Canadian spelling. No exclamation marks, no emoji, no hype words such as elevate, seamless, unlock, transform, world-class, experience.
 - art must be one of: ${PICS}. Use one only if it honestly fits the business; otherwise leave art out and the page draws moving light instead. Do not repeat a picture in the same section.
 - theme must be one of: ${Object.entries(THEMES).map(([k, t]) => `${k} (${t.label})`).join(', ')}.
+- font must be one of: ${Object.entries(FONTS).map(([k, f]) => `${k} (${f.label})`).join(', ')}. Leave it empty to use the theme's own.
+- colors is a palette made for this business: bg page, ink text (strong contrast with bg), ac the loud colour, pn a second surface, g1 to g3 colours for the moving light. Choose from the subject itself, like its materials, produce or place. Avoid cream with brown, and black with neon. Leave colors out to use the theme's own.
 - The page must be original. Never copy a real company's name, slogan, text or look, unless it is the person's own business.`;
 const ID_NOTE = 'Return ONLY one JSON object, no markdown.';
 async function run(ask, fresh = false) {
@@ -273,11 +286,11 @@ async function run(ask, fresh = false) {
   const history = chat.filter((m) => !m.bad).slice(-6).map((m) => `${m.who === 'me' ? 'Person' : 'You'}: ${m.text}`).join('\n');
   working = true; panel = 'chat'; say('me', ask); tools();
   try {
-    const whole = `{"reply":"one or two short sentences on what you made and what to add next","name":"the business name, or a short made-up working name if none was given","theme":"","cta":"","tagline":"","email":"only if given","phone":"only if given","address":"only if given","seo":{"title":"","description":""},"sections":[...]}`;
+    const whole = `{"reply":"one or two short sentences on what you made and what to add next","name":"the business name, or a short made-up working name if none was given","theme":"","font":"","colors":{"bg":"#","ink":"#","ac":"#","pn":"#","g1":"#","g2":"#","g3":"#"},"cta":"","tagline":"","email":"only if given","phone":"only if given","address":"only if given","seo":{"title":"","description":""},"sections":[...]}`;
     let sys, prompt;
     if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 6 to 8 sections: hero first, contact last, and an order that suits this business. Vary the types.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
     else if (first) { sys = `You rewrite a website template for a real business. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nKeep the theme and most of the section order. Replace every sample name, price, time and claim. Drop or swap a section when the person gave no facts for it.\n\n${RULES}`; prompt = `Template:\n${JSON.stringify(slim(before))}\n\nThe person says:\n${ask}`; }
-    else { sys = `You change an existing one-page website. ${ID_NOTE}\n\n${SHAPES}\n\nShape: {"reply":"one short sentence on what changed, or a question if the request is unclear","set":{"name","theme","accent" (hex),"motion" ("full","calm","off"),"cta","tagline","email","phone","address"},"ops":[{"op":"update","id":"","fields":{}},{"op":"add","after":"section id, or \\"start\\"","section":{}},{"op":"remove","id":""},{"op":"move","id":"","after":""}]}\nLeave out "set" or "ops" if unused. In "fields", give only what changes; if "items" changes, give the full list and keep the others word for word. Change only what was asked.\n\n${RULES}`; prompt = `Current page:\n${JSON.stringify(slim(before))}\n\n${history ? `Earlier:\n${history}\n\n` : ''}Change requested: ${ask}`; }
+    else { sys = `You change an existing one-page website. ${ID_NOTE}\n\n${SHAPES}\n\nShape: {"reply":"one short sentence on what changed, or a question if the request is unclear","set":{"name","theme","colors","font","accent" (hex),"motion" ("full","calm","off"),"cta","tagline","email","phone","address"},"ops":[{"op":"update","id":"","fields":{}},{"op":"add","after":"section id, or \\"start\\"","section":{}},{"op":"remove","id":""},{"op":"move","id":"","after":""}]}\nLeave out "set" or "ops" if unused. In "fields", give only what changes; if "items" changes, give the full list and keep the others word for word. Change only what was asked.\n\n${RULES}`; prompt = `Current page:\n${JSON.stringify(slim(before))}\n\n${history ? `Earlier:\n${history}\n\n` : ''}Change requested: ${ask}`; }
     const out = parseJSON(await ai(sys, prompt, { json: true, max: fresh || first ? 9000 : 7000 }));
     if (row !== r) return; // another site was opened while the AI was working
     let next;
@@ -298,7 +311,9 @@ function changed(a, b) { return b.sections.find((s) => JSON.stringify(a.sections
 function applyOps(p, out) {
   const n = structuredClone(p), S = n.sections;
   for (const k of ['name', 'theme', 'accent', 'motion', 'cta', 'tagline', 'email', 'phone', 'address']) if (typeof out.set?.[k] === 'string') n[k] = out.set[k];
-  if (out.set?.theme && THEMES[out.set.theme] && !out.set.accent) n.accent = '';
+  if (out.set?.theme && THEMES[out.set.theme]) { if (!out.set.accent) n.accent = ''; n.colors = null; n.font = ''; }
+  if (out.set?.colors && typeof out.set.colors === 'object') n.colors = { ...(n.colors ?? {}), ...out.set.colors };
+  if (typeof out.set?.font === 'string') n.font = out.set.font;
   const place = (s, after) => { const i = after === 'start' ? 0 : S.findIndex((x) => x.id === after) + 1; const c = S.findIndex((x) => x.type === 'contact'); S.splice(i || after === 'start' ? i : c > -1 ? c : S.length, 0, s); };
   for (const o of (Array.isArray(out.ops) ? out.ops : []).slice(0, 20)) {
     const i = S.findIndex((s) => s.id === o?.id), s = S[i];
