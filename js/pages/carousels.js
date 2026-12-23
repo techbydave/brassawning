@@ -71,11 +71,12 @@ function slideHTML(row, s, i, total) {
         <div style="position:absolute;left:96px;bottom:44px;font:500 24px Inter;color:#8a8f9c">${i + 1} / ${total}</div>`, 'background:#f6f4ef');
     }
     case 'doc': { // double benefit: a plain plan page people save
-      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:170px;color:#14161c;font:400 37px/1.6 'JetBrains Mono',monospace">
-          <div style="font:600 48px 'JetBrains Mono',monospace;letter-spacing:-.8px">${esc(s.title)}</div>
-          ${s.sub ? `<div style="margin-top:10px;color:#6b7080">${esc(s.sub)}</div>` : ''}
-          <div style="margin-top:44px">${(s.lines ?? []).map((l) => l.startsWith('# ') ? `<div style="margin-top:26px;font-weight:600">${esc(l.slice(2))}</div>` : `<div>${esc(l)}</div>`).join('')}</div>
-          ${s.boxes ? `<div style="margin-top:50px;display:flex;gap:22px;flex-wrap:wrap">${s.boxes.map((b) => `<div style="border:3px solid #14161c;border-radius:6px;padding:18px 22px;font:600 32px 'JetBrains Mono',monospace">${esc(b)}</div>`).join('<div style="align-self:center;font:600 36px Inter">→</div>')}</div>` : ''}
+      const big = !s.img, cover = i === 0; // no photo: bigger words so the page doesn't look empty
+      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:${cover && big ? 260 : big ? 200 : 170}px;color:#14161c;font:400 ${big ? 44 : 37}px/1.55 'JetBrains Mono',monospace">
+          <div style="font:600 ${cover && big ? 92 : big ? 62 : 48}px/1.12 'JetBrains Mono',monospace;letter-spacing:${cover && big ? -3 : -1}px">${esc(s.title)}</div>
+          ${s.sub ? `<div style="margin-top:${cover && big ? 40 : 14}px;color:#6b7080">${esc(s.sub)}</div>` : ''}
+          <div style="margin-top:${big ? 56 : 44}px">${(s.lines ?? []).map((l) => l.startsWith('# ') ? `<div style="margin-top:${big ? 40 : 26}px;font-weight:600">${esc(l.slice(2))}</div>` : `<div>${esc(l)}</div>`).join('')}</div>
+          ${s.boxes ? `<div style="margin-top:50px;display:flex;gap:22px;flex-wrap:wrap">${s.boxes.map((b) => `<div style="border:3px solid #14161c;border-radius:6px;padding:18px 22px;font:600 ${big ? 38 : 32}px 'JetBrains Mono',monospace">${esc(b)}</div>`).join('<div style="align-self:center;font:600 36px Inter">→</div>')}</div>` : ''}
         </div>${s.img ? `<div style="position:absolute;left:96px;right:96px;bottom:110px;height:330px;${bg(row, s.img, 'filter:grayscale(1);')}border-radius:6px"></div>` : ''}
         <div style="position:absolute;left:96px;right:96px;bottom:44px;display:flex;justify-content:space-between;font:400 22px 'JetBrains Mono',monospace;color:#8a8f9c"><span>brassawning.com</span><span>${i + 1}/${total}</span></div>`, 'background:#ffffff');
     }
