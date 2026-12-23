@@ -186,7 +186,17 @@ async function load() {
 function paint() {
   const counts = rows.reduce((m, r) => (m[r.status] = (m[r.status] ?? 0) + 1, m), {});
   $('#cz-sum').textContent = `${rows.length} carousels · ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ')}`;
-  $('#cz-list').innerHTML = rows.length ? rows.map(card).join('') : '<div class="empty">No carousels yet.</div>';
+  $('#cz-list').innerHTML = rows.length ? rows.map(card).join('') : '<div class="empty">No carousels yet. <button class="btn lunar sm" id="cz-load">Load the 50 planned carousels</button></div>';
+  const ld = $('#cz-load');
+  if (ld) ld.onclick = async (e) => {
+    busy(e.target.closest('button'), true);
+    try {
+      const list = await (await fetch('data/carousels-batch1.json?v=1', { cache: 'no-store' })).json();
+      const { error } = await sb.from('ba_carousels').insert(list);
+      if (error) throw error;
+      await load(); paint(); toast(`${list.length} carousels loaded.`);
+    } catch (err) { toast(err.message, true); busy(e.target.closest('button'), false); }
+  };
 }
 async function runAll(btn, fn, label) {
   busy(btn, true); let done = 0, failed = 0;
