@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=20';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=21';
 import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=4';
 
 // The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
@@ -86,9 +86,10 @@ let imp = null;           // what the link importer found
 let industry = null;      // chosen before anything is built
 let tab = 'index.html', device = 'desktop';
 
-export async function render(v) {
+export async function render(v, args = []) {
+  if (args[0] !== 'client') return (await import('./create.js?v=1')).render(v, args);
   cur = null; content = null; imp = null; industry = null;
-  v.innerHTML = header('Site <em>builder.</em>', 'Pick the industry, paste their links or describe the business. The AI writes the words; each industry has its own hand-built design.') + `
+  v.innerHTML = header('Build from <em>their links.</em>', 'Pick the industry, paste their links or describe the business. The AI writes the words; each industry has its own hand-built design.', '<a class="btn ghost" href="#/build">Back to templates</a>') + `
   <div class="grid bgrid" id="bwrap">
     <div class="card" id="form">
       <fieldset class="inds" id="inds"><legend><b>1. What kind of business?</b> <span class="small muted">Required</span></legend>
@@ -358,7 +359,7 @@ async function push(e) {
 
 // ---------- past builds ----------
 async function past() {
-  const { data } = await sb.from('ba_sites').select('id,name,status,repo,created_at').order('created_at', { ascending: false }).limit(12);
+  const { data } = await sb.from('ba_sites').select('id,name,status,repo,created_at').or('brief->>kind.is.null,brief->>kind.neq.studio').order('created_at', { ascending: false }).limit(12);
   const live = (s) => s.status === 'building' && Date.now() - Date.parse(s.created_at) < 5 * 60e3;
   const label = (s) => live(s) ? 'building…' : s.status === 'building' ? 'stopped' : s.status;
   $('#past').innerHTML = (data ?? []).map((s) => `<div class="item clickable" data-id="${s.id}" role="button" tabindex="0"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${ago(s.created_at)}${s.repo ? ' · ' + esc(s.repo) : ''}</div></div><span class="chip ${s.status === 'ready' || s.status === 'shipped' ? 'ok' : s.status === 'failed' || label(s) === 'stopped' ? 'bad' : ''}">${esc(label(s))}</span>${live(s) ? '' : trashBtn(s.id, s.name)}</div>`).join('') || '<div class="small muted">Nothing yet.</div>';
