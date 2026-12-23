@@ -1,9 +1,9 @@
-// Twelve starting points. The businesses are made up, and there are no reviews, awards or statistics in any of them,
+// Twenty starting points. The businesses are made up, and there are no reviews, awards or statistics in any of them,
 // so nothing false is left behind when a real owner's words go in. Prices are samples.
 const i = (title, body, x = {}) => ({ title, body, ...x });
 const S = (type, x) => ({ type, ...x });
 export const CATEGORIES = ['All', 'Food and stays', 'Shops', 'Services', 'Apps and software', 'Creative', 'Events'];
-export const TEMPLATES = [
+const ALL = [
   { id: 'speaker', cat: 'Shops', label: 'Product launch', note: 'The product breaks through the headline', page: { name: 'Orrin', theme: 'signal', cta: 'Order yours', tagline: 'One loud, handsome speaker.', email: 'hello@example.com', sections: [
     S('hero', { layout: 'depth', title: 'ORRIN', body: 'A speaker built like furniture and tuned like an instrument.', cta: 'Order for $690', art: 'speaker' }),
     S('statement', { text: 'We made one speaker. It took four years, eleven cabinets and a very patient neighbour.' }),
@@ -83,4 +83,56 @@ export const TEMPLATES = [
     S('statement', { text: 'If nobody disagrees in the first meeting, we did not go far enough.' }),
     S('list', { title: 'What we do', items: [i('Names', 'Three weeks, thirty ideas, one winner', { art: 'still_a' }), i('Brands', 'Logo, colour, type and rules', { art: 'discs' }), i('Films', 'Short, strange and hard to skip', { art: 'chrome' }), i('Websites', 'Designed, written and built', { art: 'house_a' })] }),
     S('contact', { title: 'Got something shy?', body: 'Tell us what it is and when you need it.', cta: 'Send the brief' })] } },
+  { id: 'glaze', cat: 'Food and stays', label: 'Doughnut shop', note: 'Doughnuts float around the headline', page: { name: 'Glaze Day', theme: 'glaze', cta: 'Order a dozen', tagline: 'Fried at five. Gone by noon.', email: 'hello@example.com', sections: [
+    S('hero', { layout: 'float', title: 'Breakfast has a hole in it', body: 'Fresh doughnuts, six flavours a day, until the tray is empty.', cta: 'Order a dozen', arts: ['donut_a', 'donut_b', 'donut_c'] }),
+    S('ticker', { items: ['Raspberry', 'Dark chocolate', 'Pistachio', 'Vanilla bean', 'Orange'] }),
+    S('scene', { title: 'Stacked every morning', body: 'We fry in small batches so the last one is as good as the first.', art: 'donuts' }),
+    S('list', { title: 'Today', items: [i('Raspberry sprinkle', 'Real berries in the icing', { meta: '$4', art: 'donuts' }), i('Dark chocolate', 'Not too sweet', { meta: '$4', art: 'donuts' }), i('Pistachio', 'Ground here', { meta: '$4.50', art: 'donuts' }), i('Mixed dozen', 'We choose, you share', { meta: '$42', art: 'bakery' })] }),
+    S('panels', { title: 'Good with', items: [i('Coffee', 'One roast, pulled properly.', { art: 'latte' }), i('More doughnuts', 'We do not judge.', { art: 'donuts' }), i('A birthday', 'Towers of forty, with candles.', { art: 'bakery' })] }),
+    S('contact', { title: 'Need a lot?', body: 'Offices, weddings and very good Tuesdays. Give us two days.', cta: 'Ask for a big box' })] } },
+  { id: 'pulp', cat: 'Food and stays', label: 'Juice bar', note: 'Fruit tumbles past as you scroll', page: { name: 'Pulp Riot', theme: 'pulp', cta: 'See the menu', tagline: 'Fruit, ice, nothing else.', email: 'hello@example.com', sections: [
+    S('hero', { layout: 'float', title: 'Drink your fruit loud', body: 'Pressed when you order. No syrup, no powder, no waiting around.', cta: 'Find us', arts: ['grapefruit', 'orange', 'lime'] }),
+    S('statement', { text: 'It takes four oranges to fill one cup. We think you should be able to taste all of them.' }),
+    S('feature', { title: 'The sunrise', body: 'Grapefruit at the bottom, orange on top, ice all the way through.', art: 'juice' }),
+    S('list', { title: 'Pressed today', items: [i('Sunrise', 'Orange, grapefruit', { meta: '$8', art: 'juice' }), i('Green light', 'Lime, cucumber, mint', { meta: '$8' }), i('Slow burn', 'Orange, ginger, chilli', { meta: '$8.50', art: 'juice' }), i('Plain orange', 'Because it is perfect', { meta: '$7' })] }),
+    S('contact', { title: 'Bring us to you', body: 'We have a cart, a press and a lot of energy.', cta: 'Book the cart' })] } },
+  { id: 'navy', cat: 'Services', label: 'Barbershop', note: 'A barber pole through the headline', page: { name: 'North Chair', theme: 'navy', cta: 'Book a chair', tagline: 'Good cuts, short waits.', email: 'book@example.com', sections: [
+    S('hero', { layout: 'depth', title: 'STAY SHARP', body: 'Fades, trims and hot towels. Walk in, or book and skip the line.', cta: 'Book a chair', art: 'pole' }),
+    S('list', { title: 'Prices', items: [i('Skin fade', 'Forty-five minutes', { meta: '$40' }), i('Scissor cut', 'Forty minutes', { meta: '$45' }), i('Beard and towel', 'Twenty-five minutes', { meta: '$25' }), i('Cut and beard', 'One hour', { meta: '$60' }), i('Kids', 'Under twelve', { meta: '$25' })] }),
+    S('scene', { title: 'Look for the pole', body: 'If it is turning, there is a chair free.', art: 'pole_a' }),
+    S('steps', { title: 'First time here', items: [i('Sit down', 'Show us a photo, or tell us what went wrong last time.'), i('We talk first', 'Nobody picks up the clippers until you both agree.'), i('Check the back', 'We hold up the mirror and wait for an honest answer.')] }),
+    S('contact', { title: 'Save a chair', body: 'Tell us the day, the time and who you like.', cta: 'Ask for a time' })] } },
+  { id: 'emerald', cat: 'Shops', label: 'Jeweller', note: 'Gold and green in the dark', page: { name: 'Ore and Oath', theme: 'emerald', cta: 'Book a visit', tagline: 'Rings made one at a time.', email: 'bench@example.com', sections: [
+    S('hero', { layout: 'cinema', title: 'Made to be asked', body: 'Engagement rings drawn, cast and set by the same pair of hands.', cta: 'Book a visit', art: 'ring' }),
+    S('statement', { text: 'Bring the stone from your grandmother, or the story you want the new one to carry.' }),
+    S('feature', { title: 'Green, all the way down', body: 'We choose each stone in daylight, by eye, and show you three before you decide.', art: 'ring_a', flip: true }),
+    S('steps', { title: 'Eight weeks, start to finish', items: [i('Tea and drawings', 'We sketch while you talk.'), i('A ring in wax', 'Try it on before any gold is melted.'), i('Casting and setting', 'You can come and watch.'), i('The box', 'Small enough to hide.')] }),
+    S('faq', { title: 'Often asked, quietly', items: [i('Can you work out a ring size in secret?', 'Yes. Borrow a ring for an hour, or trace the inside of it.'), i('Can you reuse old gold?', 'Often. Bring it in and we will test it.'), i('What if it does not fit?', 'The first resize is on us.')] }),
+    S('contact', { title: 'Tell us everything', body: 'We are very good at keeping secrets.', cta: 'Book a visit' })] } },
+  { id: 'darkroom', cat: 'Creative', label: 'Photographer', note: 'Fly through a tunnel of photos', page: { name: 'Ada Lune', theme: 'darkroom', cta: 'Book a shoot', tagline: 'Photographs of people, food and places.', email: 'studio@example.com', sections: [
+    S('hero', { layout: 'tunnel', title: 'Come closer', body: 'Photographs of people, food and places that hold still for nobody.', cta: 'Book a shoot', arts: ['owner', 'florist', 'jollof', 'house', 'barista', 'court', 'restaurant', 'lake', 'latte', 'still'] }),
+    S('statement', { text: 'The best frame usually comes ten minutes after everyone thinks we are done.' }),
+    S('rail', { title: 'Recent', items: [i('Shopkeepers', 'A year of front doors.', { art: 'owner' }), i('Night kitchen', 'Shot between orders.', { art: 'jollof' }), i('Five in the morning', 'The flower market, before the crowd.', { art: 'florist' }), i('Glass house', 'One building, one evening.', { art: 'house_a' })] }),
+    S('drift', { title: 'Everything else', arts: ['barista', 'court_a', 'cafe-tall', 'ring_a', 'bakery', 'lake_a', 'salon', 'cup_b'] }),
+    S('plans', { title: 'Ways to work', items: [i('Portrait', 'One person, one hour.', { meta: '$280', points: ['Studio or outdoors', 'Ten finished photos'], cta: 'Book a portrait' }), i('Half day', 'For a shop, a menu or a team.', { meta: '$900', points: ['Four hours', 'Forty finished photos', 'Use them anywhere'], cta: 'Book a half day' }), i('Wedding', 'From getting ready to last dance.', { meta: '$2,600', points: ['Ten hours', 'A private gallery', 'A box of prints'], cta: 'Check your date' })] }),
+    S('contact', { title: 'Hold still', body: 'Tell me who, where and roughly when.', cta: 'Ask about a date' })] } },
+  { id: 'blush', cat: 'Services', label: 'Hair salon', note: 'The photo arrives in slices', page: { name: 'Loose Ends', theme: 'blush', cta: 'Book in', tagline: 'Colour, cuts and calm.', email: 'hello@example.com', sections: [
+    S('hero', { layout: 'slices', title: 'Big hair, small fuss', body: 'Colour, cuts and curls from people who listen before they cut.', cta: 'Book in', art: 'salon' }),
+    S('list', { title: 'Menu', items: [i('Cut and finish', 'One hour', { meta: 'from $75' }), i('Curls', 'Cut dry, curl by curl', { meta: 'from $95' }), i('Full colour', 'Two to three hours', { meta: 'from $140' }), i('Balayage', 'An afternoon', { meta: 'from $220' })] }),
+    S('grid', { title: 'Why people stay', items: [i('We talk first', 'Ten minutes with dry hair and a mirror, every time.', { art: 'salon' }), i('One client at a time', 'Nobody leaves you under foils to start someone else.'), i('Honest answers', 'If it will not suit your hair, we will say so.'), i('Quiet chair', 'Ask for it when you book. No small talk.')] }),
+    S('contact', { title: 'Time for a change?', body: 'Tell us what your hair is like now and what you wish it did.', cta: 'Request a time' })] } },
+  { id: 'alpine', cat: 'Events', label: 'Travel and tours', note: 'A landscape inside giant letters', page: { name: 'Far Enough', theme: 'alpine', cta: 'Plan a trip', tagline: 'Small group walks, a long way from your inbox.', email: 'go@example.com', sections: [
+    S('hero', { layout: 'mask', title: 'AWAY', body: 'Guided walks for eight people, with warm beds and no signal.', cta: 'Plan a trip', art: 'lake' }),
+    S('scene', { title: 'Day one ends here', body: 'Boots off, feet in, soup on the stove.', art: 'lake_a' }),
+    S('panels', { title: 'Where we go', items: [i('The lakes', 'Four days, easy paths, cold swims.', { art: 'lake' }), i('The clay towns', 'Five days of arches and shade.', { art: 'court' }), i('The high steps', 'Three days, hard climbs, huge views.', { art: 'court_a' })] }),
+    S('steps', { title: 'What a day looks like', items: [i('Seven, coffee', 'The guide has been up for an hour already.'), i('Nine, walk', 'Your big bag travels by van. You carry lunch.'), i('Four, arrive', 'Swim, nap or stare.'), i('Seven, eat', 'One long table.')] }),
+    S('contact', { title: 'Pack light', body: 'Tell us how far you like to walk and when you can escape.', cta: 'Send me dates' })] } },
+  { id: 'site', cat: 'Services', label: 'Builder and renovator', note: 'Day turns to night under the cursor', page: { name: 'Second Storey', theme: 'site', cta: 'Get a quote', tagline: 'Renovations and additions, finished when we said.', email: 'quotes@example.com', sections: [
+    S('hero', { layout: 'spotlight', title: 'See it before it is built', body: 'Additions, kitchens and whole houses, drawn and built by one team.', cta: 'Get a quote', art: 'house_day', arts: ['house'] }),
+    S('stack', { title: 'What we build', items: [i('Additions', 'Up, out or both, without moving your family out for a year.', { art: 'house_a' }), i('Openings', 'Take down the wall. Let the light do the rest.', { art: 'court' }), i('Outdoor rooms', 'Decks, docks and steps that survive the winter.', { art: 'lake_a' })] }),
+    S('steps', { title: 'No surprises', items: [i('We visit', 'We measure, listen and look in the crawl space.'), i('You get one price', 'Written down, with what is not included in plain words.'), i('We build', 'The same crew, every day, sweeping up at five.'), i('We come back', 'A month later, to fix whatever settled.')] }),
+    S('faq', { title: 'Before you call', items: [i('Do you handle permits?', 'Say here which permits you arrange, and where you work.'), i('Can we stay in the house?', 'Usually. We seal off the work and plan the noisy days with you.')] }),
+    S('contact', { title: 'What needs fixing?', body: 'An address, a photo and a rough budget is plenty.', cta: 'Get a quote' })] } },
 ];
+const ORDER = ['glaze', 'darkroom', 'site', 'navy', 'speaker', 'alpine', 'emerald', 'undertow', 'blush', 'pulp', 'slate', 'iron', 'ember', 'gallery', 'velvet', 'butter', 'afterdark', 'mist', 'petal', 'daylight'];
+export const TEMPLATES = ORDER.map((id) => ALL.find((t) => t.id === id));

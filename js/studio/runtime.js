@@ -11,7 +11,7 @@ function runtime() {
   }));
   q('[data-fx=panels]').forEach((g) => { const on = (e) => { const p = e.target.closest('.pan'); if (p) q('.pan', g).forEach((x) => x.classList.toggle('on', x === p)); }; g.addEventListener('pointerover', on); g.addEventListener('focusin', on); g.addEventListener('click', on); });
   const hd = document.querySelector('.hd'), ov = hd.classList.contains('ov'), h0 = document.querySelector('.hero'); let sy = scrollY;
-  const head = () => { const y = scrollY, past = y > (h0 ? (h0.classList.contains('cinema') ? innerHeight * 0.08 : h0.offsetHeight * 0.8) : 40); hd.classList.toggle('so', past); hd.classList.toggle('up', y > sy + 4 && past); if (y < sy - 4) hd.classList.remove('up'); sy = y; };
+  const head = () => { const y = scrollY, past = y > (h0 ? (/cinema|mask|tunnel/.test(h0.className) ? innerHeight * 0.08 : h0.offsetHeight * 0.8) : 40); hd.classList.toggle('so', past); hd.classList.toggle('up', y > sy + 4 && past); if (y < sy - 4) hd.classList.remove('up'); sy = y; };
   addEventListener('scroll', head, { passive: true }); head();
   if (!R.classList.contains('m')) return;
   const F = R.classList.contains('f'), io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
@@ -52,10 +52,11 @@ function runtime() {
     return (t, p) => { const d = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; g.viewport(0, 0, w, h); } g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.uniform1f(u.t, t / 1000); g.uniform1f(u.p, p); g.uniform1f(u.r, w / h); g.uniform2f(u.m, mx, my); g.drawArrays(g.POINTS, 0, N); };
   }
   // one-line headlines are measured once the real font is in, and shrunk if they would touch the edges
-  const fitOne = () => q('.depth h1,.ft .big').forEach((h) => { h.style.fontSize = ''; const g = document.createRange(); g.selectNodeContents(h); const w = g.getBoundingClientRect().width / (h.getBoundingClientRect().width / h.offsetWidth || 1), m = innerWidth * 0.955; if (w > m) h.style.fontSize = parseFloat(getComputedStyle(h).fontSize) * m / w + 'px'; });
+  const fitOne = () => q('.depth h1,.mask h1,.ft .big').forEach((h) => { h.style.fontSize = ''; const g = document.createRange(); g.selectNodeContents(h); const w = g.getBoundingClientRect().width / (h.getBoundingClientRect().width / h.offsetWidth || 1), m = innerWidth * (h.closest('.mask') ? 0.93 : 0.955); if (w > m) h.style.fontSize = parseFloat(getComputedStyle(h).fontSize) * m / w + 'px'; });
   let mx = 0, my = 0, tx = 0, ty = 0, px = -999, py = 0;
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / H - 0.5; px = e.clientX; py = e.clientY; }, { passive: true });
-  const cv = q('canvas[data-fx]').map((el) => ({ el, draw: undefined, n: 0 })), rings = q('[data-fx=ring]').map((el) => ({ el, a: 14 })), tk = q('.tick>div').map((el) => ({ el, x: 0, w: 0 }));
+  const cv = q('canvas[data-fx]').map((el) => ({ el, draw: undefined, n: 0 })), floats = q('[data-fx=float]'), spots = q('[data-fx=spot]').map((el) => ({ el, x: 0.72, y: 0.42, hot: 0 })), rings = q('[data-fx=ring]').map((el) => ({ el, a: 14 })), tk = q('.tick>div').map((el) => ({ el, x: 0, w: 0 }));
+  spots.forEach((o) => { o.el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') o.hot = 1; }); o.el.addEventListener('pointerleave', () => { o.hot = 0; }); });
   // list rows show their picture beside the pointer
   let pk = null, kx = 0, ky = 0; if (matchMedia('(hover:hover) and (pointer:fine)').matches) q('[data-fx=peek]').forEach((g) => { g.addEventListener('pointerover', (e) => { const n = e.target.closest('li')?.querySelector('.pk') || null; if (n === pk) return; if (pk) { pk.style.opacity = 0; pk.style.visibility = 'hidden'; } else { kx = px; ky = py; } pk = n; if (pk) { pk.style.visibility = 'visible'; pk.style.opacity = 1; } }); g.addEventListener('pointerleave', () => { if (pk) { pk.style.opacity = 0; pk.style.visibility = 'hidden'; } pk = null; }); });
   let y0 = scrollY, vel = 0, last = 0;
@@ -67,6 +68,9 @@ function runtime() {
       if (o.k === 'enter') { const r = o.el.getBoundingClientRect(); if (r.bottom > -50 && r.top < H + 50) o.el.style.setProperty('--p', cl((H - r.top) / (H + r.height)).toFixed(4)); }
     }
     for (const o of cv) { const r = o.el.getBoundingClientRect(); if (r.bottom < 0 || r.top > H || o.draw === null) continue; if (o.draw === undefined) { try { o.draw = (o.el.dataset.fx === 'liquid' ? liquid : particles)(o.el); } catch (e) { o.draw = null; } if (!o.draw) continue; } o.draw(t, cl(-r.top / r.height)); if (!o.n++) o.el.classList.add('go'); }
+    for (const f of floats) { f.style.setProperty('--mx', (mx * 2).toFixed(4)); f.style.setProperty('--my', (my * 2).toFixed(4)); }
+    // the second photo shows inside a circle that follows the pointer, or wanders by itself
+    for (const o of spots) { const r = o.el.getBoundingClientRect(); if (r.bottom < 0) continue; const gx = o.hot ? (px - r.left) / r.width : 0.56 + 0.27 * Math.cos(t / 2100), gy = o.hot ? (py - r.top) / r.height : 0.43 + 0.17 * Math.sin(t / 1500); o.x += (gx - o.x) * 0.09; o.y += (gy - o.y) * 0.09; o.el.style.setProperty('--sx', (o.x * 100).toFixed(2) + '%'); o.el.style.setProperty('--sy', (o.y * 100).toFixed(2) + '%'); }
     for (const o of rings) { const r = o.el.getBoundingClientRect(); if (r.bottom < -300 || r.top > H + 300) continue; o.a -= dt * 0.011 + vel * 0.16 + mx * 0.22; o.el.style.setProperty('--a', o.a.toFixed(2) + 'deg'); }
     for (const o of tk) { const r = o.el.parentNode.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) continue; o.w = o.w || o.el.firstElementChild.offsetWidth; o.x = (o.x - (dt * 0.06 + vel * 0.8)) % o.w; if (o.x > 0) o.x -= o.w; o.el.style.transform = 'translate3d(' + o.x + 'px,0,0)'; }
     if (pk) { kx += (px - kx) * 0.13; ky += (py - ky) * 0.13; const w = pk.offsetWidth, h = pk.offsetHeight; pk.style.transform = 'translate(' + Math.min(innerWidth - w - 12, kx + 26) + 'px,' + Math.max(12, Math.min(H - h - 12, ky - h / 2)) + 'px) rotate(' + ((px - kx) * 0.04).toFixed(2) + 'deg)'; }

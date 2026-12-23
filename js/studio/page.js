@@ -2,16 +2,16 @@
 // The AI and the editor only change the JSON; layout, type, light and motion live here. The base CSS is the finished,
 // still page. The runtime adds motion on top by writing scroll progress into --p, so a page with no JavaScript,
 // reduced motion or an old browser is always complete and readable.
-import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=2';
-import { THEMES } from './themes.js?v=2';
-import { RUNTIME, EDITOR } from './runtime.js?v=2';
-import { css } from './style.js?v=2';
+import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=3';
+import { THEMES } from './themes.js?v=3';
+import { RUNTIME, EDITOR } from './runtime.js?v=3';
+import { css } from './style.js?v=3';
 
 export const TYPES = {
-  hero: 'Hero', scene: 'Full-screen photo', statement: 'Big statement', panels: 'Opening panels', stack: 'Stacking cards', rail: 'Sideways gallery', feature: 'Picture and text',
+  hero: 'Hero', drift: 'Drifting photo wall', scene: 'Full-screen photo', statement: 'Big statement', panels: 'Opening panels', stack: 'Stacking cards', rail: 'Sideways gallery', feature: 'Picture and text',
   grid: 'Feature grid', steps: 'Steps', list: 'List with prices or times', plans: 'Plans', ticker: 'Moving line', faq: 'Questions', contact: 'Contact form',
 };
-export const LAYOUTS = ['depth', 'cinema', 'liquid', 'particles', 'orbit', 'split'];
+export const LAYOUTS = ['depth', 'float', 'cinema', 'mask', 'spotlight', 'slices', 'tunnel', 'orbit', 'liquid', 'particles', 'split'];
 export { ART_IDS, LIB };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const str = (v, n = 400) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -47,16 +47,21 @@ export function cleanSection(s) {
   Object.assign(c, media(s));
   if (LISTY[s.type]) c.items = (Array.isArray(s.items) ? s.items : []).slice(0, LISTY[s.type]).map((i) => (typeof i === 'string' ? { title: str(i, 80) } : { ...media(i ?? {}), ...Object.fromEntries([['title', 90], ['body', 360], ['meta', 40], ['per', 24], ['cta', 32]].map(([k, n]) => [k, str(i?.[k], n)]).filter(([, v]) => v)), ...(Array.isArray(i?.points) ? { points: i.points.map((q) => str(q, 90)).filter(Boolean).slice(0, 7) } : {}) })).filter((i) => i.title);
   if (LISTY[s.type] && !c.items.length) return null;
-  if (s.type === 'hero' && Array.isArray(s.arts)) c.arts = s.arts.filter((a) => ART_IDS.includes(a) && !isCut(a)).slice(0, 10);
+  if (['hero', 'drift'].includes(s.type) && Array.isArray(s.arts)) { c.arts = s.arts.filter((a) => ART_IDS.includes(a) && isCut(a) === (c.layout === 'float')).slice(0, 10); if (!c.arts.length) delete c.arts; }
+  if (c.layout === 'float' && !c.img && !c.arts) { if (isCut(c.art)) c.arts = [c.art]; else c.layout = 'cinema'; }
   if (c.layout === 'depth' && !c.img && !isCut(c.art)) c.layout = 'cinema'; // only a cut-out object can break through the type
   if (s.type === 'statement' && !c.text) c.text = c.title || c.body || 'Say one clear thing here.';
-  if (!c.title && !['ticker', 'statement', 'hero', 'scene'].includes(s.type)) c.title = TYPES[s.type];
+  if (!c.title && !['ticker', 'statement', 'hero', 'scene', 'drift'].includes(s.type)) c.title = TYPES[s.type];
   if (!c.title && (s.type === 'hero' || s.type === 'scene')) c.title = 'Your headline goes here';
   return c;
 }
 const media = (s) => ({ ...(ART_IDS.includes(s.art) ? { art: s.art } : {}), ...(pic(s.img) ? { img: pic(s.img) } : {}), ...(str(s.alt, 140) ? { alt: str(s.alt, 140) } : {}) });
 // Library pictures still on the page (used by Publish to pack them, and to warn that they are samples).
-export function pictures(page) { const got = new Set(); for (const s of clean(page).sections) for (const o of [s, ...(s.items ?? [])]) { if (o.art && !o.img && !(o === s && ['liquid', 'particles', 'orbit'].includes(s.layout))) got.add(o.art); if (s.layout === 'orbit' && o === s) ringOf(s).forEach((a) => got.add(a)); } return [...got]; }
+export function pictures(page) { const got = new Set(); for (const s of clean(page).sections) for (const o of [s, ...(s.items ?? [])]) { if (o.art && !o.img && !(o === s && ['liquid', 'particles', 'orbit', 'float', 'tunnel'].includes(s.layout))) got.add(o.art); if (o === s) wallOf(s).forEach((a) => got.add(a)); } return [...got]; }
+// every library picture a multi-picture section really shows
+const wallOf = (s) => (['orbit', 'tunnel'].includes(s.layout) || s.type === 'drift' ? ringOf(s) : s.layout === 'float' && !s.img ? s.arts ?? [] : s.layout === 'spotlight' && s.arts ? s.arts.slice(0, 1) : []);
+const FLOAT = [[-3, 9, 23, 1.2, -12, 0], [79, 6, 25, 0.7, 10, 0], [78, 52, 20, 1.7, 22, 1], [7, 57, 18, 1.5, -24, 1], [43, 9, 11, 0.5, 30, 0], [57, 73, 14, 1, -14, 0], [34, 78, 8, 0.6, 12, 0]];
+const FLY = [[-31, -17], [30, 14], [-25, 21], [33, -20], [-37, 3], [24, 25], [-19, -27], [37, -2], [-30, 17], [22, -25]];
 const ringOf = (s) => (s.arts?.length >= 5 ? s.arts : ['sgold', 'court', 'still', 'florist', 'chrome', 'cup_a', 'house', 'speaker_a']);
 
 export function themeOf(p) {
@@ -85,16 +90,22 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
 
   const block = (s, si) => {
     const b = `sections.${si}`, id = `id="${s.type === 'contact' ? 'contact' : s.id}" data-s="${s.id}"`, h2 = T('h2', s.title, b + '.title'), lead = T('p', s.body, b + '.body', 'lead'), its = s.items ?? [];
-    const h1 = `<h1${E(b + '.title')} style="--n:${fit(s.title ?? '', s.layout === 'depth')};--l:${lines(s.title ?? '')}">${words(s.title ?? '')}</h1>`;
+    const h1 = `<h1${E(b + '.title')} style="--n:${fit(s.title ?? '', ['depth', 'mask'].includes(s.layout))};--l:${lines(s.title ?? '')}">${words(s.title ?? '')}</h1>`;
     const foot = `<div class="w low">${lead || '<span></span>'}${acts(s, b)}</div>`;
     switch (s.type) {
       case 'hero':
         if (s.layout === 'depth') return `<section class="hero depth" ${id} data-p="leave">${h1}<div class="obj"${M(b)}>${im(s, true)}</div>${foot}</section>`;
+        if (s.layout === 'float') { const a = s.img ? [0] : s.arts; return `<section class="hero float" ${id} data-p="leave"><div class="bits" data-fx="float"${M(b)}>${FLOAT.map(([x, y, w, d, r, z], i) => `<i style="left:${x}%;top:${y}%;--w:${w};--d:${d};--r:${r}deg;--i:${i};z-index:${z ? 3 : 0}"><img src="${esc(s.img || src(a[i % a.length]))}" alt=""></i>`).join('')}</div><div class="w tx">${h1}</div>${foot}</section>`; }
+        if (s.layout === 'tunnel') { const a = s.img ? [null, ...ringOf(s)] : ringOf(s), n = 10; return `<section class="hero tunnel" ${id} data-p="pin"><div class="pin"><div class="fly" aria-hidden="true">${FLY.map(([x, y], i) => `<i style="--x:${x};--y:${y};--i:${i};--n:${n}"><img src="${esc(a[i % a.length] ? src(a[i % a.length]) : s.img)}" alt=""></i>`).join('')}</div><div class="w tx">${h1}</div>${foot}</div></section>`; }
+        if (s.layout === 'mask') { const u = esc(s.img || (s.art ? src(s.art) : '')); return `<section class="hero mask" ${id} data-p="pin"><div class="pin">${fig(s, b, { p: '', eager: true })}<h1${E(b + '.title')} style="--n:${fit(s.title, true)}${u ? `;background-image:url(&quot;${u}&quot;)` : ''}">${esc(s.title)}</h1>${foot}</div></section>`; }
+        if (s.layout === 'spotlight') { const two = s.arts?.[0]; return `<section class="hero spot over" ${id} data-p="leave" data-fx="spot">${fig(s, b, { p: '', eager: true })}<div class="fig two${two ? '' : ' same'}" aria-hidden="true">${im(two ? { art: two } : s, true)}</div><div class="tx"><div class="w">${h1}</div>${foot}</div></section>`; }
+        if (s.layout === 'slices') return `<section class="hero slices over" ${id} data-p="leave"><div class="cuts"${M(b)}>${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i};--s:${i % 2 ? 1 : -1}">${im(s, true)}</i>`).join('')}</div><div class="tx"><div class="w">${h1}</div>${foot}</div></section>`;
         if (s.layout === 'liquid') return `<section class="hero liquid over" ${id} data-p="leave"><div class="lit big" aria-hidden="true"></div><canvas data-fx="liquid" data-l="${t.dark ? 0 : 1}" data-c="${t.glow.join()}" aria-hidden="true"></canvas><div class="w tx">${h1}</div>${foot}</section>`;
         if (s.layout === 'particles') return `<section class="hero parts" ${id} data-p="leave"><canvas data-fx="particles" data-c="${t.ink},${t.glow[2]}" aria-hidden="true"></canvas><div class="w tx">${h1}</div>${foot}</section>`;
         if (s.layout === 'orbit') { const a = ringOf(s), n = 10; return `<section class="hero orbit" ${id} data-p="leave"><div class="w tx">${h1}</div><div class="ring" aria-hidden="true"><div data-fx="ring">${Array.from({ length: n }, (_, i) => `<i style="--i:${i}"><img src="${src(a[i % a.length])}" alt=""></i>`).join('')}</div></div>${foot}</section>`; }
         if (s.layout === 'split') return `<section class="hero split" ${id}><div class="w"><div>${h1}${lead}${acts(s, b)}</div>${fig(s, b, { eager: true })}</div></section>`;
         return `<section class="hero cinema over" ${id} data-p="pin"><div class="pin">${fig(s, b, { p: '', eager: true })}<div class="tx"><div class="w">${h1}</div>${foot}</div></div></section>`;
+      case 'drift': { const a = ringOf(s), row = (o) => `<div class="dr">${[...a.slice(o), ...a.slice(0, o)].map((x) => `<i><img src="${src(x)}" alt="" loading="lazy"></i>`).join('')}</div>`; return `<section class="s drift" ${id} data-p="through">${row(0)}<div class="w">${s.title ? h2 : ''}</div>${row(Math.ceil(a.length / 2))}</section>`; }
       case 'scene': return `<section class="scene" ${id} data-p="pin"><div class="pin">${fig(s, b, { p: '' })}<div class="w tx">${T('h2', s.title, b + '.title')}${lead}${acts(s, b)}</div></div></section>`;
       case 'ticker': { const one = its.map((x) => `<li>${esc(x.title)}</li>`).join(''), rep = Math.max(1, Math.ceil(10 / its.length)), ul = (h) => `<ul${h ? ' aria-hidden="true"' : ''}>${one.repeat(rep)}</ul>`; return `<section class="tick" ${id} aria-label="Highlights"><div>${ul(0)}${ul(1)}</div></section>`; }
       case 'statement': { const w = s.text.split(' '); return `<section class="s state" ${id}><div class="w"><p data-p="read" style="--n:${w.length}"${E(b + '.text')}>${edit ? esc(s.text) : w.map((x, i) => `<span class="wd" style="--i:${i}">${esc(x)}</span>`).join(' ')}</p>${s.note ? `<small${E(b + '.note')}>${esc(s.note)}</small>` : ''}</div></section>`; }
@@ -114,7 +125,7 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
   const NAVN = { panels: 'What we do', stack: 'What we do', rail: 'Gallery', grid: 'Features', steps: 'How it works', list: 'Details', plans: 'Pricing', faq: 'Questions' };
   const nav = p.sections.filter((s) => NAVN[s.type]).slice(0, 4).map((s) => [s.title && s.title.length <= 16 ? s.title : NAVN[s.type], s.id]).filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i);
   const has = p.sections.some((s) => s.type === 'contact'), hero = p.sections.find((s) => s.type === 'hero'), first = p.sections[0];
-  const title = p.seo.title || p.name, desc = p.seo.description || hero?.body || p.tagline, over = first?.type === 'hero' && ['cinema', 'liquid'].includes(first.layout);
+  const title = p.seo.title || p.name, desc = p.seo.description || hero?.body || p.tagline, over = first?.type === 'hero' && ['cinema', 'liquid', 'spotlight', 'slices'].includes(first.layout);
   const cls = edit || still || p.motion === 'off' ? '' : p.motion === 'calm' ? 'm' : 'm f';
   const big = hero && !hero.img && hero.art ? src(hero.art) : hero?.img;
   return `<!DOCTYPE html>
@@ -124,13 +135,13 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta name="theme-color" content="${t.bg}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${t.fonts}&display=swap">${big && ['cinema', 'depth'].includes(hero.layout) && !big.startsWith('data:') ? `<link rel="preload" as="image" href="${esc(big)}">` : ''}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${t.fonts}&display=swap">${big && ['cinema', 'depth', 'mask', 'spotlight', 'slices'].includes(hero.layout) && !big.startsWith('data:') ? `<link rel="preload" as="image" href="${esc(big)}">` : ''}
 <style>${css(t)}${still ? ':root{--vh:800px!important}' : ''}</style>
 ${cls ? `<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&'IntersectionObserver' in window)document.documentElement.className='${cls}'</script>` : ''}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="hd${over ? ' ov' : ''}${over && first.layout === 'cinema' ? ' ph' : ''}"><div class="w"><a class="logo" href="#top">${esc(p.name)}</a><nav aria-label="Main">${nav.map(([l, i]) => `<a href="#${i}">${esc(l)}</a>`).join('')}</nav>${has || p.cta ? `<a class="b" href="#contact">${esc(p.cta || 'Contact')}</a>` : ''}</div></header>
+<header class="hd${over ? ' ov' : ''}${over && first.layout !== 'liquid' ? ' ph' : ''}"><div class="w"><a class="logo" href="#top">${esc(p.name)}</a><nav aria-label="Main">${nav.map(([l, i]) => `<a href="#${i}">${esc(l)}</a>`).join('')}</nav>${has || p.cta ? `<a class="b" href="#contact">${esc(p.cta || 'Contact')}</a>` : ''}</div></header>
 <main id="main"><span id="top"></span>
 ${p.sections.map(block).join('\n')}
 </main>

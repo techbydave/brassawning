@@ -1,8 +1,8 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=21';
-import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=2';
-import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=2';
-import { THEMES } from '../studio/themes.js?v=2';
-import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=2';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=22';
+import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=3';
+import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=3';
+import { THEMES } from '../studio/themes.js?v=3';
+import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=3';
 
 // Prompt-first site builder. A site is one JSON page; the AI proposes changes to it, clean() checks them, and
 // the preview, the zip and GitHub all come from the same render.
@@ -196,11 +196,11 @@ function chatPanel(el) {
 const label = (s) => s.title || s.text || s.items?.map((i) => i.title).join(', ') || '';
 function sectionPanel(el) {
   el.className = 'sb-sec';
-  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ depth: 'Object in type', cinema: 'Full photo', liquid: 'Moving light', particles: 'Particles', orbit: '3D ring', split: 'Side by side' }[l]}</button>`).join('')}</div>` : ''}`).join('')
+  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ depth: 'Object in type', float: 'Floating objects', mask: 'Photo in letters', spotlight: 'Spotlight', slices: 'Slices', tunnel: 'Photo tunnel', cinema: 'Full photo', liquid: 'Moving light', particles: 'Particles', orbit: '3D ring', split: 'Side by side' }[l]}</button>`).join('')}</div>` : ''}`).join('')
     + `<div class="field" style="margin-top:16px"><label for="add">Add a section</label><select class="in" id="add"><option value="">Choose one</option>${Object.entries(TYPES).filter(([k]) => k !== 'hero' && !(k === 'contact' && page.sections.some((s) => s.type === 'contact'))).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>`;
   const move = (n) => { if (working) toast('Wait for the current change to finish.', true); return !working && n; };
   el.onclick = (e) => {
-    const lay = e.target.closest('[data-l]'); if (lay) { const n = structuredClone(page), s = n.sections[+lay.parentNode.dataset.i]; s.layout = lay.dataset.l; if (s.layout === 'depth' && !s.img && !isCut(s.art)) { s.art = 'cup'; toast('Pick a cut-out picture for this one, like a PNG with no background.'); } if (move(true)) set(n, { jump: s.id }); return; }
+    const lay = e.target.closest('[data-l]'); if (lay) { const n = structuredClone(page), s = n.sections[+lay.parentNode.dataset.i]; s.layout = lay.dataset.l; if (['depth', 'float'].includes(s.layout) && !s.img && !isCut(s.art) && !s.arts?.some(isCut)) { s.art = 'cup'; delete s.arts; toast('Pick a cut-out picture for this one, like a PNG with no background.'); } if (move(true)) set(n, { jump: s.id }); return; }
     const r = e.target.closest('.sb-row'); if (!r) return; const i = +r.dataset.i, s = page.sections[i], a = e.target.closest('[data-a]')?.dataset.a, del = e.target.closest('[data-del]');
     if (del) { if (page.sections.length < 2) return toast('A page needs at least one section.', true); if (armed(del) && move(true)) { const n = structuredClone(page); n.sections.splice(i, 1); set(n); } return; }
     if (a === 'go') { sel = s.id; show(sel); side(); }
@@ -234,9 +234,15 @@ const SHAPES = `Section types and their fields:
   "depth" one object breaking through one giant line: title is 1-2 short words, 14 letters at most; art must be one of ${ART_IDS.filter(isCut).join(', ')}. Only when that object really is what they sell
   "liquid" slow moving light in the page colours: software, music, events, anything without a photo. title 2-5 words
   "particles" a turning field of points: AI, data, science, finance. title 3-6 words
+  "float" cut-out objects floating around a big centred headline: playful food and product shops. arts: 1-4 of the same cut-out names. title 3-5 words
+  "mask" a landscape or place seen inside one giant word that zooms open: travel, places, events. title is ONE word of 3-6 letters, with art
+  "spotlight" one photo with a second one revealed under the cursor: before and after, day and night. art, and arts with exactly one other picture of the same thing. Only house_day with house pairs up in the library
+  "slices" a photo that arrives in vertical strips: salons, fashion, studios
+  "tunnel" flying through photos: photographers, portfolios. arts: 8-10 picture names. title 2-3 words
   "orbit" a 3D ring of pictures: studios, portfolios, shops with many things. arts: 6-10 picture names
   "split" type beside a tall photo
 - scene: title (2-6 words), body, art. A photo that opens to full screen while scrolling. Use one or two per page
+- drift: title, arts (6-8 picture names). Two rows of photos sliding past each other
 - statement: text (12-26 words, one clear idea), note
 - panels: title, items [{title (1-2 words), body, art}] 3-5 tall photos that open one at a time
 - stack: title, items [{title, body, art}] 2-4 full-screen photo cards that stack
