@@ -39,7 +39,7 @@ function chrome(i, total, dark, onPhoto = false) {
       <div style="font:600 25px Inter;color:${soft};${shade}">${last ? HANDLE : i === 0 ? 'Swipe →' : 'Keep going →'}</div></div>`;
 }
 const pill = (text, dark) => `<div style="display:inline-block;padding:11px 24px;border-radius:999px;background:${dark ? LUNAR : C.n900};color:${dark ? C.n900 : '#fff'};font:700 28px Inter;letter-spacing:-.2px">${text}</div>`;
-const card = (row, q, h, extra = '') => `<div style="height:${h}px;border-radius:30px;${bg(row, q)}border:2px solid rgba(198,204,214,.28);box-sizing:border-box;${extra}"></div>`;
+const shot = (row, q, h, extra = '') => `<div style="height:${h}px;border-radius:30px;${bg(row, q)}border:2px solid rgba(198,204,214,.28);box-sizing:border-box;${extra}"></div>`;
 const KICK = { problem: 'Website fixes', ranked: 'Rated honestly', never: 'Never again', debunk: 'Myth vs truth', shift: 'Save this', plan: 'Save this plan', callout: 'Read this' };
 
 function slideHTML(row, s, i, total) {
@@ -57,7 +57,7 @@ function slideHTML(row, s, i, total) {
           ${chrome(i, total, true, true)}`, `background:${C.n950}`);
       }
       const fix = /^fix:\s*/i.test(s.text), text = s.text.replace(/^fix:\s*/i, '');
-      return dark(`<div style="${body};top:150px">${card(row, s.img, s.chip ? 710 : 800)}</div>
+      return dark(`<div style="${body};top:150px">${shot(row, s.img, s.chip ? 710 : 800)}</div>
         <div style="${body};top:${s.chip ? 896 : 990}px">
           ${s.chip ? `<div style="display:flex;align-items:center;gap:16px"><div style="font:800 64px/1 ${DISP};color:${C.s400}">${pad2(i)}</div>${pill(esc(s.chip), true)}</div>` : ''}
           <div style="margin-top:${s.chip ? 30 : 0}px;font:${s.chip ? 600 : 700} ${s.chip ? 46 : 56}px/1.24 Inter;letter-spacing:-.8px;color:#fff">${fix ? `<span style="color:${C.s400}">Fix: </span>` : ''}${esc(text)}</div></div>`);
@@ -68,22 +68,22 @@ function slideHTML(row, s, i, total) {
       return dark(`<div style="${body};top:150px;display:flex;align-items:flex-end;justify-content:space-between">
           <div style="font:800 168px/.82 ${DISP};color:#fff;letter-spacing:-2px">${esc(String(x.score ?? '').replace(/\/10$/, ''))}<span style="font-size:70px;color:${C.s500}">/10</span></div>
           <div style="display:flex;align-items:center;gap:12px;padding:14px 26px;border-radius:999px;background:${C.n700};border:2px solid rgba(198,204,214,.25);font:700 30px Inter;color:${C.s100}"><span style="width:18px;height:18px;border-radius:50%;background:${v[1]}"></span>${v[0]}</div></div>
-        <div style="${body};top:340px">${card(row, x.img, 640)}</div>
+        <div style="${body};top:340px">${shot(row, x.img, 640)}</div>
         <div style="${body};top:1010px;padding:30px 36px;border-radius:26px;background:${C.n800};border:2px solid rgba(198,204,214,.18);font:600 40px/1.3 Inter;letter-spacing:-.5px;color:#fff">${esc(x.text)}</div>`);
     }
     case 'split': {
       const lab = (t, on) => `<div style="position:absolute;left:22px;bottom:22px;padding:10px 22px;border-radius:999px;background:${on ? LUNAR : 'rgba(6,11,25,.78)'};color:${on ? C.n900 : '#fff'};font:700 28px Inter">${esc(t)}</div>`;
       return dark(`<div style="${body};top:150px;display:flex;gap:20px">
-          <div style="position:relative;flex:1">${card(row, s.imgs?.[0], 680, 'filter:grayscale(.6);')}${s.labels ? lab(s.labels[0], false) : ''}</div>
-          <div style="position:relative;flex:1">${card(row, s.imgs?.[1], 680)}${s.labels ? lab(s.labels[1], true) : ''}</div></div>
+          <div style="position:relative;flex:1">${shot(row, s.imgs?.[0], 680, 'filter:grayscale(.6);')}${s.labels ? lab(s.labels[0], false) : ''}</div>
+          <div style="position:relative;flex:1">${shot(row, s.imgs?.[1], 680)}${s.labels ? lab(s.labels[1], true) : ''}</div></div>
         <div style="${body};top:874px">${pill(KICK.never, true)}<div style="margin-top:24px;font:800 92px/.92 ${DISP};text-transform:uppercase;color:#fff">${esc(s.text)}</div></div>`);
     }
     case 'claim': {
-      if (s.cover) return light(`<div style="${body};top:150px">${card(row, s.img, 560)}</div>
+      if (s.cover) return light(`<div style="${body};top:150px">${shot(row, s.img, 560)}</div>
         <div style="${body};top:756px">${pill(KICK.debunk, false)}
           <div style="margin-top:24px;font:800 ${s.title.length > 44 ? 88 : 100}px/.92 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title)}</div>
           <div style="margin-top:22px;font:500 32px/1.4 Inter;color:${C.dim}">${esc(s.body ?? '')}</div></div>`);
-      return light(`<div style="${body};top:150px">${card(row, s.img, 420)}</div>
+      return light(`<div style="${body};top:150px">${shot(row, s.img, 420)}</div>
         <div style="${body};top:606px;padding:30px 36px;border-radius:26px;background:#fff;border:2px solid ${C.s200}">
           <div style="display:flex;align-items:center;gap:12px;font:700 26px Inter;color:#c2412d"><span style="width:30px;height:30px;border-radius:50%;background:#fde4df;color:#c2412d;font:800 22px/30px Inter;text-align:center">✕</span>Myth</div>
           <div style="margin-top:14px;font:700 46px/1.2 Inter;letter-spacing:-1px;color:${C.ink}">${ul(s.claim)}</div></div>
@@ -94,7 +94,7 @@ function slideHTML(row, s, i, total) {
     case 'paper': {
       if (s.cover) return light(`<div style="${body};top:170px">${pill(KICK[row.format] ?? 'Save this', false)}
           <div style="margin-top:28px;font:800 ${s.title.length > 50 ? 112 : 124}px/.9 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title)}</div></div>
-        ${photo(row, s.img) ? `<div style="${body};bottom:150px">${card(row, s.img, 380)}</div>` : ''}`);
+        ${photo(row, s.img) ? `<div style="${body};bottom:150px">${shot(row, s.img, 380)}</div>` : ''}`);
       return light(`<div style="${body};top:140px;bottom:140px;display:flex;flex-direction:column;justify-content:center">
           <div style="font:800 150px/.8 ${DISP};color:${C.s300}">${pad2(i)}</div>
           <div style="margin-top:26px;font:800 98px/.92 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.head)}</div>
