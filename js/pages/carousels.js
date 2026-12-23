@@ -34,9 +34,9 @@ function slideHTML(row, s, i, total) {
     case 'rank': { // list with opinion: 1-2 photo cards with a score and a short honest opinion
       const it = s.items ?? [];
       const card = (x) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:22px">
-        <div style="display:flex;align-items:center;gap:12px;font:800 54px Inter;color:#fff;letter-spacing:-1px;text-shadow:0 2px 12px rgba(0,0,0,.25)">${esc(x.score)}<span style="width:34px;height:34px;border-radius:50%;background:${x.good === false ? '#e5484d' : x.good === 'meh' ? '#f5a623' : '#22c55e'};box-shadow:0 0 0 5px rgba(255,255,255,.75)"></span></div>
-        <div style="width:100%;height:${it.length > 1 ? 560 : 640}px;border-radius:30px;${bg(row, x.img)}box-shadow:0 30px 60px rgba(0,0,0,.25),0 0 0 6px rgba(255,255,255,.85)"></div>
-        <div style="background:#fff;color:#0a0e19;border-radius:22px;padding:22px 26px;font:600 ${it.length > 1 ? 30 : 36}px/1.3 Inter;letter-spacing:-.4px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.15)">${esc(x.text)}</div></div>`;
+        <div style="display:flex;align-items:center;gap:12px;font:800 54px Inter;color:#fff;letter-spacing:-1px;text-shadow:0 2px 12px rgba(0,0,0,.25)">${esc(x.score)}<span style="width:34px;height:34px;border-radius:50%;background:${x.good === false ? '#e5484d' : x.good === 'meh' ? '#f5a623' : '#22c55e'};border:5px solid rgba(255,255,255,.85)"></span></div>
+        <div style="width:100%;height:${it.length > 1 ? 600 : 700}px;border-radius:30px;${bg(row, x.img)}border:6px solid #fff;box-sizing:border-box"></div>
+        <div style="background:#fff;color:#0a0e19;border-radius:22px;padding:22px 26px;font:600 ${it.length > 1 ? 30 : 36}px/1.3 Inter;letter-spacing:-.4px;text-align:center">${esc(x.text)}</div></div>`;
       return box(`${handle(true)}${s.head ? `<div style="position:absolute;left:70px;right:70px;top:110px;text-align:center;color:#fff;font:800 50px/1.15 Inter;letter-spacing:-1px;text-shadow:0 2px 14px rgba(0,0,0,.25)">${esc(s.head)}</div>` : ''}
         <div style="position:absolute;left:70px;right:70px;top:${s.head ? 290 : 170}px;display:flex;gap:40px">${it.map(card).join('')}</div>`, `background:${TINTS[s.tint ?? row._tint] ?? TINTS.lilac}`);
     }
