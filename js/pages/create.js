@@ -1,8 +1,8 @@
 import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=21';
-import { render as renderPage, clean, cleanSection, themeOf, TYPES, LAYOUTS, newId } from '../studio/page.js?v=1';
-import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=1';
-import { THEMES } from '../studio/themes.js?v=1';
-import { ART_IDS } from '../studio/art.js?v=1';
+import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=2';
+import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=2';
+import { THEMES } from '../studio/themes.js?v=2';
+import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=2';
 
 // Prompt-first site builder. A site is one JSON page; the AI proposes changes to it, clean() checks them, and
 // the preview, the zip and GitHub all come from the same render.
@@ -81,7 +81,7 @@ let creating = false;
 async function create(base, ask, tpl) {
   if (creating) return; creating = true;
   try {
-    const start = clean(base ? structuredClone(base) : { name: 'New site', theme: 'blueprint', sections: [{ type: 'hero', layout: 'giant', title: 'Your site is on its way', art: 'type' }] });
+    const start = clean(base ? structuredClone(base) : { name: 'New site', theme: 'undertow', sections: [{ type: 'hero', layout: 'particles', title: 'Your site is on its way' }] });
     const { data, error } = await sb.from('ba_sites').insert({ name: start.name, brief: { kind: 'studio', template: tpl?.id ?? null, chat: [] }, files: filesFor(start), status: 'ready' }).select().single();
     if (error) throw error;
     history.replaceState(null, '', `#/build/p/${data.id}`);
@@ -89,7 +89,16 @@ async function create(base, ask, tpl) {
     if (ask) await run(ask, !base);
   } catch (e) { toast(e.message, true); } finally { creating = false; }
 }
-function filesFor(p) { return { 'index.html': renderPage(p), 'page.json': JSON.stringify(p, null, 1), 'README.md': `# ${p.name}\n\nWebsite built with the Brass Awning site builder.\n\n- \`index.html\`: the whole website\n- \`page.json\`: its content and style, for the builder\n` }; }
+function filesFor(p) { return { 'index.html': renderPage(p), 'page.json': JSON.stringify(p, null, 1), 'README.md': `# ${p.name}\n\nWebsite built with the Brass Awning site builder.\n\n- \`index.html\`: the whole website\n- \`img/\`: its pictures\n- \`page.json\`: its content and style, for the builder\n` }; }
+async function packed(p) {
+  const files = { ...filesFor(p), 'index.html': renderPage(p, { base: 'img/' }) };
+  await Promise.all(pictures(p).map(async (id) => {
+    const r = await fetch(BASE + fileOf(id)); if (!r.ok) throw new Error('A picture could not be loaded. Try again.');
+    const u = new Uint8Array(await r.arrayBuffer()); let t = ''; for (let k = 0; k < u.length; k += 32768) t += String.fromCharCode(...u.subarray(k, k + 32768));
+    files['img/' + fileOf(id)] = 'base64:' + btoa(t);
+  }));
+  return files;
+}
 function write() {
   if (!row || !page) return savedOnce;
   const r = row, p = page, brief = { ...(r.brief ?? {}), kind: 'studio', chat: chat.slice(-40) };
@@ -153,17 +162,16 @@ function put(o, path, val) { if (!PATH.test(path)) return false; const k = path.
 function swapPicture(path) {
   const spot = PATH.test(path) && at(page, path); if (!spot) return;
   const id = page.sections[+path.split('.')[1]].id;
-  drawer(`<h2>Change picture</h2><div class="grid"><div class="field"><label for="up">Use your own photo</label><input class="in" type="file" id="up" accept="image/*"></div>${spot.img ? '<button class="btn ghost" id="noimg">Remove the photo</button>' : ''}<div class="field"><label>Or pick a drawing</label><div class="sb-arts">${ART_IDS.map((a) => `<button data-a="${a}" aria-label="${a}"${spot.art === a ? ' class="on"' : ''}></button>`).join('')}</div></div></div>`, async (el, close) => {
-    const { art } = await import('../studio/art.js?v=1'), t = themeOf(page), v = spot.v ?? 0;
-    $$('.sb-arts button', el).forEach((b) => { b.innerHTML = art(b.dataset.a, v, t); b.onclick = () => { change((s) => { delete s.img; delete s.alt; s.art = b.dataset.a; }); close(); }; });
+  drawer(`<h2>Change picture</h2><div class="grid"><div class="field"><label for="up">Use your own photo</label><input class="in" type="file" id="up" accept="image/*"></div>${spot.img ? '<button class="btn ghost" id="noimg">Remove the photo</button>' : ''}<div class="field"><label>Or pick a sample picture</label><div class="sb-arts">${ART_IDS.map((a) => `<button data-a="${a}" aria-label="${esc(LIB[a][0])}" title="${esc(LIB[a][0])}"${spot.art === a ? ' class="on"' : ''}></button>`).join('')}</div></div></div>`, (el, close) => {
+    $$('.sb-arts button', el).forEach((b) => { b.innerHTML = `<img src="${BASE + fileOf(b.dataset.a)}" alt="" loading="lazy">`; b.onclick = () => { change((s) => { delete s.img; delete s.alt; s.art = b.dataset.a; }); close(); }; });
     const change = (fn) => { const n = structuredClone(page), s = at(n, path); if (!s) return; fn(s); if (s.arts) { delete s.arts; } set(n, { jump: id }); };
     if ($('#noimg', el)) $('#noimg', el).onclick = () => { change((s) => { delete s.img; delete s.alt; }); close(); };
-    $('#up', el).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; e.target.disabled = true; try { const url = await upload(`sites/${row.id}/${uid()}.jpg`, await shrink(f), 'image/jpeg'); change((s) => { s.img = url; }); close(); } catch (x) { toast(x.message, true); e.target.disabled = false; } };
+    $('#up', el).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; e.target.disabled = true; try { const url = await (async () => { const b = await shrink(f); return upload(`sites/${row.id}/${uid()}.${b.type === 'image/webp' ? 'webp' : 'jpg'}`, b, b.type); })(); change((s) => { s.img = url; }); close(); } catch (x) { toast(x.message, true); e.target.disabled = false; } };
   });
 }
 async function shrink(file) {
-  const im = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture this browser can open. Try a JPG or PNG.'); }), s = Math.min(1, 1800 / Math.max(im.width, im.height));
-  const c = new OffscreenCanvas(Math.round(im.width * s), Math.round(im.height * s)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.convertToBlob({ type: 'image/jpeg', quality: 0.84 });
+  const im = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture this browser can open. Try a JPG or PNG.'); }), s = Math.min(1, 2000 / Math.max(im.width, im.height)), clear = /png|webp/.test(file.type); // keep see-through backgrounds
+  const c = new OffscreenCanvas(Math.round(im.width * s), Math.round(im.height * s)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.convertToBlob({ type: clear ? 'image/webp' : 'image/jpeg', quality: 0.86 });
 }
 
 // ---------- side panel ----------
@@ -188,11 +196,11 @@ function chatPanel(el) {
 const label = (s) => s.title || s.text || s.items?.map((i) => i.title).join(', ') || '';
 function sectionPanel(el) {
   el.className = 'sb-sec';
-  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ giant: 'Big type', split: 'Side by side', window: 'Opens up', fan: 'Card fan' }[l]}</button>`).join('')}</div>` : ''}`).join('')
+  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ depth: 'Object in type', cinema: 'Full photo', liquid: 'Moving light', particles: 'Particles', orbit: '3D ring', split: 'Side by side' }[l]}</button>`).join('')}</div>` : ''}`).join('')
     + `<div class="field" style="margin-top:16px"><label for="add">Add a section</label><select class="in" id="add"><option value="">Choose one</option>${Object.entries(TYPES).filter(([k]) => k !== 'hero' && !(k === 'contact' && page.sections.some((s) => s.type === 'contact'))).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>`;
   const move = (n) => { if (working) toast('Wait for the current change to finish.', true); return !working && n; };
   el.onclick = (e) => {
-    const lay = e.target.closest('[data-l]'); if (lay) { const n = structuredClone(page), s = n.sections[+lay.parentNode.dataset.i]; s.layout = lay.dataset.l; if (move(true)) set(n, { jump: s.id }); return; }
+    const lay = e.target.closest('[data-l]'); if (lay) { const n = structuredClone(page), s = n.sections[+lay.parentNode.dataset.i]; s.layout = lay.dataset.l; if (s.layout === 'depth' && !s.img && !isCut(s.art)) { s.art = 'cup'; toast('Pick a cut-out picture for this one, like a PNG with no background.'); } if (move(true)) set(n, { jump: s.id }); return; }
     const r = e.target.closest('.sb-row'); if (!r) return; const i = +r.dataset.i, s = page.sections[i], a = e.target.closest('[data-a]')?.dataset.a, del = e.target.closest('[data-del]');
     if (del) { if (page.sections.length < 2) return toast('A page needs at least one section.', true); if (armed(del) && move(true)) { const n = structuredClone(page); n.sections.splice(i, 1); set(n); } return; }
     if (a === 'go') { sel = s.id; show(sel); side(); }
@@ -219,24 +227,37 @@ function stylePanel(el) {
 }
 
 // ---------- AI ----------
+const PICS = ART_IDS.map((a) => `${a} (${LIB[a][0]})`).join(', ');
 const SHAPES = `Section types and their fields:
-- hero: layout ("giant" big type over a wide picture, "split" words beside a picture, "window" a picture that opens to full screen, "fan" five pictures fanned out), title (3-8 words), body (1-2 sentences), cta, cta2, art, arts (five art names, only for "fan")
-- ticker: items [{title}] 4-7 items of 1-3 words
-- statement: text (12-28 words, one clear idea), note
-- stack: title, items [{title, body, art}] 3-4 big cards that stack while scrolling
-- rail: title, items [{title, body, meta, art}] 4-6 cards that move sideways: products, rooms, work
+- hero: layout, title, body (1-2 sentences), cta, cta2, art. Layouts:
+  "cinema" full-screen photo with giant type over it: food, places, homes, flowers, people. The best default for a local business. title 3-5 words
+  "depth" one object breaking through one giant line: title is 1-2 short words, 14 letters at most; art must be one of ${ART_IDS.filter(isCut).join(', ')}. Only when that object really is what they sell
+  "liquid" slow moving light in the page colours: software, music, events, anything without a photo. title 2-5 words
+  "particles" a turning field of points: AI, data, science, finance. title 3-6 words
+  "orbit" a 3D ring of pictures: studios, portfolios, shops with many things. arts: 6-10 picture names
+  "split" type beside a tall photo
+- scene: title (2-6 words), body, art. A photo that opens to full screen while scrolling. Use one or two per page
+- statement: text (12-26 words, one clear idea), note
+- panels: title, items [{title (1-2 words), body, art}] 3-5 tall photos that open one at a time
+- stack: title, items [{title, body, art}] 2-4 full-screen photo cards that stack
+- rail: title, items [{title, body, meta, art}] 4-6 photos that move sideways: products, rooms, work
 - feature: title, body, art, flip (true or false)
-- grid: title, items [{title, body, art}] 3-6 features; only the first shows art
+- grid: title, items [{title, body, art}] 4-6 features; give art to the first only
 - steps: title, items [{title, body}] 3-5, only for things that happen in order
-- list: title, note, items [{title, body, meta}] menus, price lists, timetables; meta is the price or time
+- list: title, note, items [{title, body, meta, art}] menus, prices, timetables; meta is the price or time; art shows on hover
 - plans: title, items [{title, meta (price), per, body, points [..], cta}] 2-3
+- ticker: items [{title}] 4-7 items of 1-3 words
 - faq: title, items [{title (question), body (answer)}]
-- contact: title, body, cta (always last)`;
-const RULES = `Rules:
+- contact: title (2-4 words), body, cta (always last)`;
+const RULES = `The standard is a site a top studio would put in its portfolio. That means:
+- One idea per screen, very short headlines, and pictures doing the work. At least half the sections carry art.
+- A dramatic order: strong hero, then a statement or a scene, then the useful part (menu, prices, times), then contact. Never two plain text sections in a row.
+- Concrete words only this business could say. If a line would fit any company, rewrite it.
+Rules:
 - Use only facts the person gave. Never invent reviews, quotes, awards, years in business, customer numbers, statistics, staff names, addresses, phone numbers or emails. Never invent a price: leave "meta" out if none was given.
 - If a list needs facts you do not have, choose another section type.
-- Words: plain, specific and human. Sentence case. Canadian spelling. No exclamation marks, no emoji, no hype words such as elevate, seamless, unlock, transform, world-class.
-- art must be one of: ${ART_IDS.join(', ')}. Pick what fits the subject, and avoid repeating one.
+- Sentence case. Canadian spelling. No exclamation marks, no emoji, no hype words such as elevate, seamless, unlock, transform, world-class, experience.
+- art must be one of: ${PICS}. Use one only if it honestly fits the business; otherwise leave art out and the page draws moving light instead. Do not repeat a picture in the same section.
 - theme must be one of: ${Object.entries(THEMES).map(([k, t]) => `${k} (${t.label})`).join(', ')}.
 - The page must be original. Never copy a real company's name, slogan, text or look, unless it is the person's own business.`;
 const ID_NOTE = 'Return ONLY one JSON object, no markdown.';
@@ -248,7 +269,7 @@ async function run(ask, fresh = false) {
   try {
     const whole = `{"reply":"one or two short sentences on what you made and what to add next","name":"the business name, or a short made-up working name if none was given","theme":"","cta":"","tagline":"","email":"only if given","phone":"only if given","address":"only if given","seo":{"title":"","description":""},"sections":[...]}`;
     let sys, prompt;
-    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 6 to 9 sections: hero first, contact last, and an order that suits this business. Vary the types.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
+    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 6 to 8 sections: hero first, contact last, and an order that suits this business. Vary the types.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
     else if (first) { sys = `You rewrite a website template for a real business. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nKeep the theme and most of the section order. Replace every sample name, price, time and claim. Drop or swap a section when the person gave no facts for it.\n\n${RULES}`; prompt = `Template:\n${JSON.stringify(slim(before))}\n\nThe person says:\n${ask}`; }
     else { sys = `You change an existing one-page website. ${ID_NOTE}\n\n${SHAPES}\n\nShape: {"reply":"one short sentence on what changed, or a question if the request is unclear","set":{"name","theme","accent" (hex),"motion" ("full","calm","off"),"cta","tagline","email","phone","address"},"ops":[{"op":"update","id":"","fields":{}},{"op":"add","after":"section id, or \\"start\\"","section":{}},{"op":"remove","id":""},{"op":"move","id":"","after":""}]}\nLeave out "set" or "ops" if unused. In "fields", give only what changes; if "items" changes, give the full list and keep the others word for word. Change only what was asked.\n\n${RULES}`; prompt = `Current page:\n${JSON.stringify(slim(before))}\n\n${history ? `Earlier:\n${history}\n\n` : ''}Change requested: ${ask}`; }
     const out = parseJSON(await ai(sys, prompt, { json: true, max: fresh || first ? 9000 : 7000 }));
@@ -290,17 +311,24 @@ function say(who, text, bad = false) { chat.push({ who, text, ...(bad ? { bad } 
 
 // ---------- publish ----------
 function publish() {
-  const samples = [page.email.endsWith('@example.com') && 'the contact email is still a sample', !page.email && page.sections.some((s) => s.type === 'contact') && 'the contact form has no email to send to', TEMPLATES.some((t) => t.page.name === page.name) && 'the name is still the template\'s'].filter(Boolean);
+  const samples = [page.email.endsWith('@example.com') && 'the contact email is still a sample', !page.email && page.sections.some((s) => s.type === 'contact') && 'the contact form has no email to send to', TEMPLATES.some((t) => t.page.name === page.name) && 'the name is still the template\'s', pictures(page).length && `${pictures(page).length} sample ${pictures(page).length === 1 ? 'picture is' : 'pictures are'} still on the page, so swap in real photos of the business`].filter(Boolean);
   const name = (row.repo?.split('/')[1]) ?? page.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   drawer(`<h2>Publish</h2><div class="grid">${samples.length ? `<div class="note warn">Before you publish: ${esc(samples.join(', and '))}.</div>` : ''}
     <div class="card"><h2>GitHub Pages</h2><p class="small muted">Puts the site in one of your GitHub repos and turns on its free address. If the repo already has an index.html, it is replaced.</p><div class="field"><label for="rp">Repo name</label><input class="in" id="rp" value="${esc(name || 'site')}"></div><button class="btn" id="gh" style="margin-top:12px">Publish to GitHub ${ARROW}</button><div id="ok" class="small" style="margin-top:10px">${row.repo ? `Last published to <a href="https://github.com/${esc(row.repo)}" target="_blank" rel="noopener">${esc(row.repo)}</a>` : ''}</div></div>
-    <div class="card"><h2>Download</h2><p class="small muted">One HTML file that works on any host.</p><button class="btn ghost" id="dl">Download the site</button></div></div>`, (el) => {
-    $('#dl', el).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([renderPage(page)], { type: 'text/html' })); a.download = 'index.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    <div class="card"><h2>Download</h2><p class="small muted">A zip with the page and its pictures. Works on any host.</p><button class="btn ghost" id="dl">Download the site</button></div></div>`, (el) => {
+    $('#dl', el).onclick = async (e) => {
+      const b = e.currentTarget; busy(b, true, 'Packing');
+      try {
+        if (!window.JSZip) await new Promise((ok, no) => { const x = document.createElement('script'); x.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; x.onload = ok; x.onerror = () => no(new Error('The zip tool could not load. Check your connection.')); document.head.append(x); });
+        const z = new window.JSZip(); for (const [n, c] of Object.entries(await packed(page))) c.startsWith('base64:') ? z.file(n, c.slice(7), { base64: true }) : z.file(n, c);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await z.generateAsync({ type: 'blob' })); a.download = `${name || 'site'}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (x) { toast(x.message, true); } busy(b, false);
+    };
     $('#gh', el).onclick = async (e) => {
       const b = e.currentTarget, r = row, repo = $('#rp', el).value.trim(); if (!repo) return toast('Name the repo first.', true);
       busy(b, true, 'Publishing');
       try {
-        await flush(); const files = filesFor(page);
+        await flush(); const files = await packed(page);
         const d = await api('github', 'push', { repo, files, description: `${page.name}: website by Brass Awning`, message: `Website for ${page.name}` });
         await sb.from('ba_sites').update({ repo: d.repo, status: 'shipped' }).eq('id', r.id); r.repo = d.repo;
         $('#ok', el).innerHTML = `Published to <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.repo)}</a>${d.pages ? `. It will be live in a minute or two at <a href="${esc(d.pages)}" target="_blank" rel="noopener">${esc(d.pages)}</a>` : ''}`; toast('Published.');
