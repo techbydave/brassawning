@@ -1,4 +1,4 @@
-import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=21';
+import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=22';
 
 const SUGGESTED = [
   ['Remotion (React videos)', 'remotion-dev/template-helloworld', 'npx remotion render HelloWorld "$OUT_DIR/video.mp4" --props="$SPEC_FILE"', 'Make videos with React components. Fork the template, build your own composition, then point this engine at your fork.'],

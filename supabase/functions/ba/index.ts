@@ -8,7 +8,7 @@ const ORIGINS = (Deno.env.get("BA_ORIGINS") ??
 const SB = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ZERNIO = "https://zernio.com/api/v1", RESEND = "https://api.resend.com", GH = "https://api.github.com";
 const RENDER_REPO = "techbydave/brassawning";
-const KEY_NAMES = ["gemini", "groq", "nvidia", "openrouter", "google_places", "serpapi", "zernio", "github", "resend", "elevenlabs"];
+const KEY_NAMES = ["gemini", "groq", "nvidia", "openrouter", "google_places", "serpapi", "pexels", "unsplash", "zernio", "github", "resend", "elevenlabs"];
 
 class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const cors = (req: Request) => {
@@ -19,7 +19,7 @@ const json = (b: unknown, s: number, h: Record<string, string>) => new Response(
 const rest = (path: string, init: RequestInit = {}) => fetch(`${SB}/rest/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
 // ---------- keys: Settings first, then project secrets ----------
-const ENV: Record<string, string[]> = { gemini: ["GEMINI_API_KEY"], groq: ["GROQ_API_KEY"], nvidia: ["NVIDIA_API_KEY"], openrouter: ["OPENROUTER_API_KEY"], google_places: ["GOOGLE_PLACES_API_KEY"], serpapi: ["SERPAPI_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
+const ENV: Record<string, string[]> = { gemini: ["GEMINI_API_KEY"], groq: ["GROQ_API_KEY"], nvidia: ["NVIDIA_API_KEY"], openrouter: ["OPENROUTER_API_KEY"], google_places: ["GOOGLE_PLACES_API_KEY"], serpapi: ["SERPAPI_KEY"], pexels: ["PEXELS_API_KEY"], unsplash: ["UNSPLASH_ACCESS_KEY"], zernio: ["BA_ZERNIO_API_KEY"], github: ["BA_GITHUB_TOKEN"], resend: ["RESEND_API_KEY"], elevenlabs: ["ELEVENLABS_API_KEY"] };
 let keyCache: Record<string, string> | null = null;
 async function key(name: string) {
   if (!keyCache) {
@@ -487,6 +487,45 @@ async function importLink(p: any) {
 }
 const LABEL2: Record<string, string> = { ubereats: "Uber Eats", doordash: "DoorDash", skip: "SkipTheDishes" };
 
+// ---------- photos for posts: Pexels + Unsplash (free keys), copied into our own storage ----------
+async function images(p: any) {
+  if (p.op === "search") {
+    const q = clean(p.query).slice(0, 120); if (!q) throw new Bad("Type what the photo should show.");
+    const orientation = ["portrait", "landscape", "square"].includes(p.orientation) ? p.orientation : "portrait";
+    const n = Math.min(Math.max(Number(p.n) || 12, 1), 30);
+    const [pk, uk] = [await key("pexels"), await key("unsplash")];
+    if (!pk && !uk) throw new Bad("Photos aren't connected yet. Add a free Pexels or Unsplash key in Settings.", 503);
+    const out: any[] = [], errs: string[] = [];
+    await Promise.all([
+      pk && (async () => {
+        const r = await fetch(`https://api.pexels.com/v1/search?${new URLSearchParams({ query: q, per_page: String(n), orientation })}`, { headers: { Authorization: pk }, signal: AbortSignal.timeout(15000) });
+        if (!r.ok) { errs.push(`Pexels ${r.status === 401 ? "refused the key" : r.status}`); return; }
+        for (const x of (await r.json()).photos ?? []) out.push({ id: `px-${x.id}`, source: "pexels", url: x.src?.large2x ?? x.src?.original, thumb: x.src?.medium, w: x.width, h: x.height, alt: clean(x.alt), by: clean(x.photographer), link: x.url, color: x.avg_color });
+      })(),
+      uk && (async () => {
+        const r = await fetch(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: q, per_page: String(n), orientation: orientation === "square" ? "squarish" : orientation, content_filter: "high" })}`, { headers: { Authorization: `Client-ID ${uk}`, "Accept-Version": "v1" }, signal: AbortSignal.timeout(15000) });
+        if (!r.ok) { errs.push(`Unsplash ${r.status === 401 ? "refused the key" : r.status}`); return; }
+        for (const x of (await r.json()).results ?? []) out.push({ id: `un-${x.id}`, source: "unsplash", url: `${x.urls?.raw}&w=1600&q=82&fm=jpg&fit=max`, thumb: x.urls?.small, w: x.width, h: x.height, alt: clean(x.alt_description ?? x.description), by: clean(x.user?.name), link: x.links?.html, dl: x.links?.download_location, color: x.color });
+      })(),
+    ].filter(Boolean));
+    // interleave the two sources so the best of each comes first
+    const px = out.filter((x) => x.source === "pexels"), un = out.filter((x) => x.source === "unsplash"), mixed: any[] = [];
+    for (let i = 0; i < Math.max(px.length, un.length); i++) { if (px[i]) mixed.push(px[i]); if (un[i]) mixed.push(un[i]); }
+    if (!mixed.length && errs.length) throw new Bad(`No photos: ${errs.join(", ")}.`, 502);
+    return { photos: mixed, errors: errs };
+  }
+  if (p.op === "rehost") {
+    const items = (Array.isArray(p.items) ? p.items : []).filter((x: any) => x && isPublic(String(x.url))).slice(0, 12);
+    const folder = String(p.folder ?? crypto.randomUUID()).replace(/[^a-z0-9/-]/gi, "").slice(0, 60);
+    const uk = await key("unsplash");
+    // Unsplash asks apps to report each photo they use
+    await Promise.all(items.filter((x: any) => x.dl && uk && String(x.dl).startsWith("https://api.unsplash.com/")).map((x: any) => fetch(x.dl, { headers: { Authorization: `Client-ID ${uk}` } }).then((r) => r.body?.cancel()).catch(() => {})));
+    const moved = await rehost(items.map((x: any) => String(x.url)), `photos/${folder}`);
+    return { urls: items.map((x: any) => moved[String(x.url)] ?? null) };
+  }
+  throw new Bad("Unknown photo action.");
+}
+
 // ---------- Zernio (Brass Awning workspace) ----------
 async function zernio(path: string, init: RequestInit = {}) {
   const k = await need("zernio", "Posting");
@@ -745,6 +784,7 @@ Deno.serve(async (req) => {
       case "github": return json(await github(p), 200, h);
       case "keys": return json(await keys(p), 200, h);
       case "import": return json(await importLink(p), 200, h);
+      case "images": return json(await images(p), 200, h);
     }
     throw new Bad("Unknown area.");
   } catch (e) {
