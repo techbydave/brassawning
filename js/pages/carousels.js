@@ -51,8 +51,8 @@ function slideHTML(row, s, i, total) {
         <div style="position:absolute;right:0;top:0;width:430px;height:100%;${bg(row, s.img)}"></div>
         <div style="position:absolute;left:70px;width:520px;top:${s.cover ? 330 : 260}px;color:#0a0e19">
           ${s.cover ? `<div style="font:800 76px/1.03 Inter;letter-spacing:-2.6px">${esc(s.title)}</div><div style="margin-top:34px;font:500 32px/1.45 Inter;color:#3c4250">${esc(s.body ?? '')}</div>`
-          : `<div style="font:800 26px Inter;letter-spacing:2px">CLAIM</div><div style="margin-top:12px;font:600 44px/1.22 Inter;letter-spacing:-1px">${ul(s.claim)}</div>
-             <div style="margin-top:56px;font:800 26px Inter;letter-spacing:2px">TRUTH</div><div style="margin-top:12px;font:500 33px/1.42 Inter;letter-spacing:-.3px;color:#23293a">${hl(s.truth)}</div>`}
+          : `<div style="font:800 28px Inter;letter-spacing:2px">CLAIM</div><div style="margin-top:14px;font:700 54px/1.18 Inter;letter-spacing:-1.4px">${ul(s.claim)}</div>
+             <div style="margin-top:70px;font:800 28px Inter;letter-spacing:2px">TRUTH</div><div style="margin-top:14px;font:500 40px/1.42 Inter;letter-spacing:-.3px;color:#23293a">${hl(s.truth)}</div>`}
         </div>`, 'background:#fbf3c4');
     }
     case 'paper': { // big shift: off-white page, serif title, yellow highlighted headings
@@ -60,10 +60,11 @@ function slideHTML(row, s, i, total) {
       if (s.cover) return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:210px;font:400 108px/1.02 'Instrument Serif',serif;letter-spacing:-2px;color:#0a0e19">${esc(s.title)}</div>
         <div style="position:absolute;left:100px;top:${s.img ? 700 : 820}px;font:500 30px Inter;color:#4a5060">${esc(s.kicker ?? 'Swipe →')}</div>
         ${p ? `<div style="position:absolute;left:96px;right:96px;bottom:110px;height:430px;border-radius:24px;${bg(row, s.img)}"></div>` : ''}`, 'background:#f6f4ef');
-      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:180px;color:#0a0e19">
-          <div style="display:inline;font:700 60px/1.4 Inter;letter-spacing:-1.2px;background:linear-gradient(transparent 12%,#ffe14d 12%,#ffe14d 92%,transparent 92%);padding:0 8px;-webkit-box-decoration-break:clone;box-decoration-break:clone">${esc(s.head)}</div>
-          <div style="margin-top:50px;font:400 42px/1.5 Inter;letter-spacing:-.3px;color:#2a3040">${esc(s.body)}</div>
-          ${s.try ? `<div style="margin-top:50px;font:700 38px Inter">Try this:</div><div style="margin-top:16px;font:400 40px/1.5 Inter;color:#2a3040">${s.try.map((x) => `· ${esc(x)}`).join('<br>')}</div>` : ''}
+      const big = !p; // no photo: let the words fill the page
+      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:${big ? 200 : 180}px;color:#0a0e19">
+          <div style="display:inline;font:700 ${big ? 80 : 60}px/1.32 Inter;letter-spacing:-1.2px;background:linear-gradient(transparent 12%,#ffe14d 12%,#ffe14d 92%,transparent 92%);padding:0 8px;-webkit-box-decoration-break:clone;box-decoration-break:clone">${esc(s.head)}</div>
+          <div style="margin-top:${big ? 64 : 50}px;font:400 ${big ? 52 : 42}px/1.45 Inter;letter-spacing:-.4px;color:#2a3040">${esc(s.body)}</div>
+          ${s.try ? `<div style="margin-top:${big ? 70 : 50}px;font:700 ${big ? 48 : 38}px Inter">Try this:</div><div style="margin-top:18px;font:400 ${big ? 50 : 40}px/1.5 Inter;color:#2a3040">${s.try.map((x) => `· ${esc(x)}`).join('<br>')}</div>` : ''}
         </div>${p ? `<div style="position:absolute;left:96px;right:96px;bottom:100px;height:300px;border-radius:22px;${bg(row, s.img)}"></div>` : ''}
         <div style="position:absolute;left:96px;bottom:44px;font:500 24px Inter;color:#8a8f9c">${i + 1} / ${total}</div>`, 'background:#f6f4ef');
     }
