@@ -11,8 +11,10 @@ let rows = [], accounts = null;
 const qOf = (s) => String(s ?? '').trim().toLowerCase();
 const photo = (row, q) => row.photos?.[qOf(q)] ?? null;
 const bg = (row, q, extra = '') => { const p = photo(row, q); return p ? `background:#1b1f2a url('${p.url}') center/cover no-repeat;${extra}` : `background:linear-gradient(135deg,#2b3242,#11151f);${extra}`; };
-const hl = (s) => esc(s).replace(/\*(.+?)\*/g, '<span style="background:linear-gradient(transparent 52%,#ffe14d 52%);padding:0 4px">$1</span>');
-const ul = (s) => esc(s).replace(/\*(.+?)\*/g, '<span style="border-bottom:5px solid currentColor;padding-bottom:2px">$1</span>');
+// one span per word: the image exporter paints a span that wraps onto two lines as one wrong box
+const words = (t, style) => t.split(/(\s+)/).map((w) => /^\s+$/.test(w) ? w : `<span style="${style}">${w}</span>`).join('');
+const hl = (s) => esc(s).replace(/\*(.+?)\*/g, (_, t) => words(t, 'background:linear-gradient(transparent 52%,#ffe14d 52%);padding:0 3px;margin:0 -3px'));
+const ul = (s) => esc(s).replace(/\*(.+?)\*/g, (_, t) => words(t, 'border-bottom:5px solid currentColor;padding-bottom:2px'));
 const handle = (dark) => `<div style="position:absolute;right:44px;top:40px;display:flex;align-items:center;gap:10px;font:600 24px Inter;letter-spacing:-.2px;color:${dark ? 'rgba(255,255,255,.92)' : 'rgba(10,14,25,.62)'};${dark ? 'text-shadow:0 1px 8px rgba(0,0,0,.55)' : ''}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor"/></svg>${HANDLE}</div>`;
 const TINTS = { lilac: 'linear-gradient(160deg,#cdb8f2,#8f74c9 55%,#6f58a8)', mint: 'linear-gradient(160deg,#d6f2e3,#8fd1b0 55%,#5aa889)', peach: 'linear-gradient(160deg,#ffe1cf,#f5ae8a 55%,#d9825e)', sky: 'linear-gradient(160deg,#d7e8ff,#93b7f0 55%,#5f86c9)', night: 'linear-gradient(160deg,#2a3555,#121a33 60%,#0a1124)' };
 
