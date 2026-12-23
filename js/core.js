@@ -109,6 +109,7 @@ export const NAV = [
   ['', 'Create'],
   ['build', 'Site builder', I('<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M2.5 9h19M8 14l-2 2 2 2M16 14l2 2-2 2"/>')],
   ['studio', 'Studio', I('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 8.5v7l6-3.5z"/>')],
+  ['carousels', 'Carousels', I('<rect x="6" y="4" width="12" height="16" rx="2"/><path d="M3 7v10M21 7v10"/>')],
   ['schedule', 'Schedule', I('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')],
   ['engines', 'Engines', I('<path d="M12 2l2.4 4.8L20 8l-4 3.9.9 5.6L12 15l-4.9 2.5.9-5.6L4 8l5.6-1.2z"/>')],
   ['', 'Setup'],
@@ -142,7 +143,7 @@ async function route() {
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=22`);
+    const mod = await import(`./pages/${known}.js?v=24`);
     current = mod; await mod.render(view, location.hash.split('/').slice(2));
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });
