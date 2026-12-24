@@ -67,7 +67,7 @@ async function open(t) {
       $('#aidraft', d).onclick = async (ev) => {
         busy(ev.target.closest('button'), true);
         try {
-          const { text } = await api('ai', 'text', { max: 900, system: "You draft short, warm, plain-spoken email replies for Dave, founder of Brass Awning (a one-person web studio in Toronto that builds websites, booking, Google profiles and email for small businesses; fixed prices: Starter $349, Business Online $899, Care Plan $39/month; free 15-minute call). First person, Canadian spelling, no fluff, no sign-off name beyond 'Dave'. Never invent facts.", prompt: `Reply to this email thread. Latest message:\n\nFrom: ${addr(last.from)}\nSubject: ${t.subject}\n\n${(last.text ?? '').slice(0, 6000)}` });
+          const { text } = await api('ai', 'text', { max: 900, system: "You draft short, warm, plain-spoken email replies for Dave, founder of Brass Awning (a one-person web studio in Toronto that builds websites, booking, Google profiles and email for small businesses; fixed prices: Starter $590 (CA$790), Business Online $1,490 (CA$1,990), Care Plan $59/month (CA$79); full pricing at brassawning.com/plans; free 15-minute call). First person, Canadian spelling, no fluff, no sign-off name beyond 'Dave'. Never invent facts.", prompt: `Reply to this email thread. Latest message:\n\nFrom: ${addr(last.from)}\nSubject: ${t.subject}\n\n${(last.text ?? '').slice(0, 6000)}` });
           $('#rp', d).value = text.trim();
         } catch (e) { toast(e.message, true); }
         busy(ev.target.closest('button'), false);
@@ -89,7 +89,7 @@ export async function compose(pre = {}) {
     $('#aiw', d).onclick = async (ev) => {
       const ask = $('#tx', d).value.trim() || $('#su', d).value.trim(); if (!ask) return toast('Write a few words about what the email should say.', true);
       busy(ev.target.closest('button'), true);
-      try { const { text } = await api('ai', 'text', { max: 1200, system: "You write short, friendly, plain-spoken emails for Dave, founder of Brass Awning, a one-person web studio in Toronto (websites, booking, Google profiles, email for small businesses; Starter $349, Business Online $899, Care Plan $39/month; free 15-minute call). First person, Canadian spelling, specific, no hype. Return only the email body.", prompt: ask }); $('#tx', d).value = text.trim(); }
+      try { const { text } = await api('ai', 'text', { max: 1200, system: "You write short, friendly, plain-spoken emails for Dave, founder of Brass Awning, a one-person web studio in Toronto (websites, booking, Google profiles, email for small businesses; Starter $590 (CA$790), Business Online $1,490 (CA$1,990), Care Plan $59/month (CA$79); full pricing at brassawning.com/plans; free 15-minute call). First person, Canadian spelling, specific, no hype. Return only the email body.", prompt: ask }); $('#tx', d).value = text.trim(); }
       catch (e) { toast(e.message, true); }
       busy(ev.target.closest('button'), false);
     };
