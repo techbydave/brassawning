@@ -1,4 +1,4 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=24';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=40';
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 // This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).

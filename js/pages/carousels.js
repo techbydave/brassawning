@@ -1,94 +1,138 @@
 // Carousels: a batch of carousels in the 7 formats from Dave's reference video (problem + fix, list with opinion,
 // never again, debunk, big shift, double benefit, relatable callout). Real photos come from Pexels / Unsplash,
 // are copied into our storage, then each slide is drawn at 1080x1350 and the carousel is scheduled on Instagram.
-import { sb, api, esc, header, toast, busy, upload, fmtTime, setupNote, $, $$ } from '../core.js?v=24';
+import { sb, api, esc, header, toast, busy, upload, fmtTime, setupNote, $, $$ } from '../core.js?v=40';
 
 const W = 1080, H = 1350;
-const FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@700;800&display=swap';
 const HANDLE = '@brassawning';
 let rows = [], accounts = null;
 
 const qOf = (s) => String(s ?? '').trim().toLowerCase();
 const photo = (row, q) => row.photos?.[qOf(q)] ?? null;
-const bg = (row, q, extra = '') => { const p = photo(row, q); return p ? `background:#1b1f2a url('${p.url}') center/cover no-repeat;${extra}` : `background:linear-gradient(135deg,#2b3242,#11151f);${extra}`; };
-const hl = (s) => esc(s).replace(/\*(.+?)\*/g, '<span style="background:linear-gradient(transparent 52%,#ffe14d 52%);padding:0 4px">$1</span>');
-const ul = (s) => esc(s).replace(/\*(.+?)\*/g, '<span style="border-bottom:5px solid currentColor;padding-bottom:2px">$1</span>');
-const handle = (dark) => `<div style="position:absolute;right:44px;top:40px;display:flex;align-items:center;gap:10px;font:600 24px Inter;letter-spacing:-.2px;color:${dark ? 'rgba(255,255,255,.92)' : 'rgba(10,14,25,.62)'};${dark ? 'text-shadow:0 1px 8px rgba(0,0,0,.55)' : ''}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor"/></svg>${HANDLE}</div>`;
-const TINTS = { lilac: 'linear-gradient(160deg,#cdb8f2,#8f74c9 55%,#6f58a8)', mint: 'linear-gradient(160deg,#d6f2e3,#8fd1b0 55%,#5aa889)', peach: 'linear-gradient(160deg,#ffe1cf,#f5ae8a 55%,#d9825e)', sky: 'linear-gradient(160deg,#d7e8ff,#93b7f0 55%,#5f86c9)', night: 'linear-gradient(160deg,#2a3555,#121a33 60%,#0a1124)' };
+const bg = (row, q, extra = '') => { const p = photo(row, q); return p ? `background:#131d3b url('${p.url}') center/cover no-repeat;${extra}` : `background:linear-gradient(135deg,#1c2a52,#0a1124);${extra}`; };
+// one span per word: the image exporter paints a span that wraps onto two lines as one wrong box
+const words = (t, style) => { const w = t.split(/\s+/); return w.map((x, i) => `<span style="${style}">${x}${i < w.length - 1 ? ' ' : ''}</span>`).join(''); };
 
-// ---------- one slide → HTML (1080x1350, inline styles only so the exporter draws it exactly) ----------
+// ---------- Brass Awning look: midnight navy + lunar silver, the same palette as brassawning.com ----------
+const C = { n950: '#060b19', n900: '#0a1124', n800: '#131d3b', n700: '#1c2a52', n600: '#2a3a68', s50: '#f6f7f9', s100: '#eceef2', s200: '#dfe2e8', s300: '#c6ccd6', s400: '#a8b0bd', s500: '#8a93a4', s600: '#6b7486', ink: '#0a1124', dim: '#4a5266' };
+const LUNAR = 'linear-gradient(135deg,#ffffff 0%,#d9dee6 28%,#f4f6f9 46%,#b3bac7 72%,#eef1f5 100%)';
+const NAVY = `linear-gradient(165deg,${C.n800} 0%,${C.n900} 52%,${C.n950} 100%)`;
+const PAPER = `linear-gradient(180deg,#f8f9fb 0%,${C.s100} 100%)`;
+const DISP = "'Barlow Condensed',Inter,sans-serif";
+const hl = (s) => esc(s).replace(/\*(.+?)\*/g, (_, t) => words(t, `font-weight:700;color:#fff;border-bottom:4px solid ${C.s400}`));
+const ul = (s) => esc(s).replace(/\*(.+?)\*/g, (_, t) => words(t, `border-bottom:5px solid ${C.n600};padding-bottom:1px`));
+const mark = (size, dark) => `<svg width="${size}" height="${size}" viewBox="0 0 40 40"><path d="M6 30A24 24 0 0 1 30 6" fill="none" stroke="${dark ? '#dfe2e8' : C.n900}" stroke-width="7" stroke-linecap="round"/><circle cx="31" cy="29" r="4.4" fill="${dark ? '#ffffff' : C.n600}"/></svg>`;
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// header (brand + page number) and footer (progress + swipe) on every slide
+function chrome(i, total, dark, onPhoto = false) {
+  const ink = dark ? 'rgba(255,255,255,.94)' : C.ink, soft = dark ? 'rgba(223,226,232,.7)' : C.s600;
+  const shade = onPhoto ? 'text-shadow:0 1px 10px rgba(0,0,0,.55);' : '';
+  const bar = Array.from({ length: total }, (_, k) => `<div style="width:${k === i ? 54 : 22}px;height:6px;border-radius:3px;background:${k === i ? (dark ? '#ffffff' : C.n900) : (dark ? 'rgba(255,255,255,.28)' : 'rgba(10,17,36,.16)')}"></div>`).join('');
+  const last = i === total - 1;
+  return `<div data-ch style="position:absolute;left:72px;right:72px;top:58px;display:flex;align-items:center;justify-content:space-between;${shade}">
+      <div style="display:flex;align-items:center;gap:14px;font:700 27px Inter;letter-spacing:-.4px;color:${ink}">${mark(34, dark)}Brass Awning</div>
+      <div style="font:600 25px Inter;letter-spacing:.5px;color:${soft}">${pad2(i + 1)} / ${pad2(total)}</div></div>
+    <div data-ch style="position:absolute;left:72px;right:72px;bottom:62px;display:flex;align-items:center;justify-content:space-between">
+      <div style="display:flex;gap:8px;align-items:center">${bar}</div>
+      <div style="font:600 25px Inter;color:${soft};${shade}">${last ? HANDLE : i === 0 ? 'Swipe →' : 'Keep going →'}</div></div>`;
+}
+const pill = (text, dark) => `<div style="display:inline-block;padding:11px 24px;border-radius:999px;background:${dark ? LUNAR : C.n900};color:${dark ? C.n900 : '#fff'};font:700 28px Inter;letter-spacing:-.2px">${text}</div>`;
+const shot = (row, q, h, extra = '') => `<div style="height:${h}px;border-radius:30px;${bg(row, q)}border:2px solid rgba(198,204,214,.28);box-sizing:border-box;${extra}"></div>`;
+const KICK = { problem: 'Website fixes', ranked: 'Rated honestly', never: 'Never again', debunk: 'Myth vs truth', shift: 'Save this', plan: 'Save this plan', callout: 'Read this' };
+
 function slideHTML(row, s, i, total) {
   const box = (inner, style) => `<div class="cz" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;font-family:Inter,sans-serif;${style}">${inner}</div>`;
+  const dark = (inner, onPhoto) => box(inner + chrome(i, total, true, onPhoto), `background:${NAVY}`);
+  const light = (inner) => box(inner + chrome(i, total, false), `background:${PAPER}`);
+  const body = 'position:absolute;left:72px;right:72px';
   switch (s.t) {
-    case 'photo': { // problem + fix / callout: full photo, label chip, caption or neon box
-      const pos = s.pos === 'top' ? 'top:250px' : s.pos === 'low' ? 'bottom:170px' : 'top:50%;transform:translateY(-50%)';
-      const text = s.neon
-        ? `<div style="display:inline-block;max-width:860px;padding:34px 44px;border:7px solid #ffe14d;border-radius:18px;box-shadow:0 0 26px #ffd60a,0 0 70px rgba(255,214,10,.55),inset 0 0 26px rgba(255,214,10,.35);background:rgba(10,10,10,.28);color:#fff;font:800 ${s.size ?? 66}px/1.12 Inter;letter-spacing:-1.5px;text-shadow:0 2px 10px rgba(0,0,0,.6)">${esc(s.text)}</div>`
-        : `<div style="display:inline-block;max-width:880px;color:#fff;font:700 ${s.size ?? 50}px/1.24 Inter;letter-spacing:-.6px;text-shadow:0 2px 3px rgba(0,0,0,.9),0 0 22px rgba(0,0,0,.65)">${esc(s.text)}</div>`;
-      return box(`<div style="position:absolute;inset:0;${bg(row, s.img)}"></div>
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,${s.dim ?? .22}) 45%,rgba(0,0,0,.5))"></div>
-        ${handle(true)}
-        <div style="position:absolute;left:0;right:0;${pos};text-align:center;padding:0 90px">
-          ${s.chip ? `<div style="display:inline-block;margin-bottom:26px;padding:12px 26px;border-radius:14px;background:#e5484d;color:#fff;font:700 36px Inter;letter-spacing:-.4px">${esc(s.chip)}</div><br>` : ''}${text}</div>`);
+    case 'photo': {
+      if (s.neon || i === 0) { // cover: full photo, navy fade, big condensed title
+        return box(`<div style="position:absolute;inset:0;${bg(row, s.img)}"></div>
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,11,25,.55) 0%,rgba(6,11,25,0) 22%,rgba(6,11,25,.15) 42%,rgba(6,11,25,.88) 70%,${C.n950} 100%)"></div>
+          <div style="${body};bottom:150px">${pill(KICK[row.format] ?? 'Brass Awning', true)}
+            <div style="margin-top:28px;font:800 ${s.text.length > 48 ? 104 : 120}px/.9 ${DISP};text-transform:uppercase;letter-spacing:-.5px;color:#fff">${esc(s.text)}</div></div>
+          ${chrome(i, total, true, true)}`, `background:${C.n950}`);
+      }
+      const fix = /^fix:\s*/i.test(s.text), text = s.text.replace(/^fix:\s*/i, '');
+      return dark(`<div style="${body};top:150px">${shot(row, s.img, s.chip ? 710 : 800)}</div>
+        <div style="${body};top:${s.chip ? 896 : 990}px">
+          ${s.chip ? `<div style="display:flex;align-items:center;gap:16px"><div style="font:800 64px/1 ${DISP};color:${C.s400}">${pad2(i)}</div>${pill(esc(s.chip), true)}</div>` : ''}
+          <div style="margin-top:${s.chip ? 30 : 0}px;font:${s.chip ? 600 : 700} ${s.chip ? 46 : 56}px/1.24 Inter;letter-spacing:-.8px;color:#fff">${fix ? `<span style="color:${C.s400}">Fix: </span>` : ''}${esc(text)}</div></div>`);
     }
-    case 'rank': { // list with opinion: 1-2 photo cards with a score and a short honest opinion
-      const it = s.items ?? [];
-      const card = (x) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:22px">
-        <div style="display:flex;align-items:center;gap:12px;font:800 54px Inter;color:#fff;letter-spacing:-1px;text-shadow:0 2px 12px rgba(0,0,0,.25)">${esc(x.score)}<span style="width:34px;height:34px;border-radius:50%;background:${x.good === false ? '#e5484d' : x.good === 'meh' ? '#f5a623' : '#22c55e'};box-shadow:0 0 0 5px rgba(255,255,255,.75)"></span></div>
-        <div style="width:100%;height:${it.length > 1 ? 560 : 640}px;border-radius:30px;${bg(row, x.img)}box-shadow:0 30px 60px rgba(0,0,0,.25),0 0 0 6px rgba(255,255,255,.85)"></div>
-        <div style="background:#fff;color:#0a0e19;border-radius:22px;padding:22px 26px;font:600 ${it.length > 1 ? 30 : 36}px/1.3 Inter;letter-spacing:-.4px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.15)">${esc(x.text)}</div></div>`;
-      return box(`${handle(true)}${s.head ? `<div style="position:absolute;left:70px;right:70px;top:110px;text-align:center;color:#fff;font:800 50px/1.15 Inter;letter-spacing:-1px;text-shadow:0 2px 14px rgba(0,0,0,.25)">${esc(s.head)}</div>` : ''}
-        <div style="position:absolute;left:70px;right:70px;top:${s.head ? 290 : 170}px;display:flex;gap:40px">${it.map(card).join('')}</div>`, `background:${TINTS[s.tint ?? row._tint] ?? TINTS.lilac}`);
+    case 'rank': {
+      const x = (s.items ?? [])[0] ?? {};
+      const v = x.good === false ? ['Skip it', '#ff7a7a'] : x.good === 'meh' ? ['It depends', '#f5c451'] : ['Worth it', '#4ade80'];
+      return dark(`<div style="${body};top:150px;display:flex;align-items:flex-end;justify-content:space-between">
+          <div style="font:800 168px/.82 ${DISP};color:#fff;letter-spacing:-2px">${esc(String(x.score ?? '').replace(/\/10$/, ''))}<span style="font-size:70px;color:${C.s500}">/10</span></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:14px 26px;border-radius:999px;background:${C.n700};border:2px solid rgba(198,204,214,.25);font:700 30px Inter;color:${C.s100}"><span style="width:18px;height:18px;border-radius:50%;background:${v[1]}"></span>${v[0]}</div></div>
+        <div style="${body};top:340px">${shot(row, x.img, 640)}</div>
+        <div style="${body};top:1010px;padding:30px 36px;border-radius:26px;background:${C.n800};border:2px solid rgba(198,204,214,.18);font:600 40px/1.3 Inter;letter-spacing:-.5px;color:#fff">${esc(x.text)}</div>`);
     }
-    case 'split': { // never again cover: before / after photos with a white caption box
-      return box(`<div style="position:absolute;left:0;top:0;width:540px;height:100%;${bg(row, s.imgs?.[0])}"></div><div style="position:absolute;left:540px;top:0;width:540px;height:100%;${bg(row, s.imgs?.[1])}"></div>
-        <div style="position:absolute;left:538px;top:0;width:4px;height:100%;background:#fff"></div>${handle(true)}
-        ${s.labels ? `<div style="position:absolute;left:0;width:540px;top:90px;text-align:center"><span style="padding:10px 22px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff;font:700 32px Inter">${esc(s.labels[0])}</span></div><div style="position:absolute;left:540px;width:540px;top:90px;text-align:center"><span style="padding:10px 22px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff;font:700 32px Inter">${esc(s.labels[1])}</span></div>` : ''}
-        <div style="position:absolute;left:90px;right:90px;bottom:150px;background:#fff;border-radius:24px;padding:30px 36px;color:#0a0e19;font:700 46px/1.22 Inter;letter-spacing:-.8px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)">${esc(s.text)}</div>`);
+    case 'split': {
+      const lab = (t, on) => `<div style="position:absolute;left:22px;bottom:22px;padding:10px 22px;border-radius:999px;background:${on ? LUNAR : 'rgba(6,11,25,.78)'};color:${on ? C.n900 : '#fff'};font:700 28px Inter">${esc(t)}</div>`;
+      return dark(`<div style="${body};top:150px;display:flex;gap:20px">
+          <div style="position:relative;flex:1">${shot(row, s.imgs?.[0], 680, 'filter:grayscale(.6);')}${s.labels ? lab(s.labels[0], false) : ''}</div>
+          <div style="position:relative;flex:1">${shot(row, s.imgs?.[1], 680)}${s.labels ? lab(s.labels[1], true) : ''}</div></div>
+        <div style="${body};top:874px">${pill(KICK.never, true)}<div style="margin-top:24px;font:800 92px/.92 ${DISP};text-transform:uppercase;color:#fff">${esc(s.text)}</div></div>`);
     }
-    case 'claim': { // debunk: cream editorial page, the claim and the truth, with a photo
-      return box(`<div style="position:absolute;left:70px;top:64px;font:700 26px Inter;color:#0a0e19;letter-spacing:-.3px">Brass Awning</div>${handle(false)}
-        <div style="position:absolute;right:0;top:0;width:430px;height:100%;${bg(row, s.img)}"></div>
-        <div style="position:absolute;left:70px;width:520px;top:${s.cover ? 330 : 260}px;color:#0a0e19">
-          ${s.cover ? `<div style="font:800 76px/1.03 Inter;letter-spacing:-2.6px">${esc(s.title)}</div><div style="margin-top:34px;font:500 32px/1.45 Inter;color:#3c4250">${esc(s.body ?? '')}</div>`
-          : `<div style="font:800 26px Inter;letter-spacing:2px">CLAIM</div><div style="margin-top:12px;font:600 44px/1.22 Inter;letter-spacing:-1px">${ul(s.claim)}</div>
-             <div style="margin-top:56px;font:800 26px Inter;letter-spacing:2px">TRUTH</div><div style="margin-top:12px;font:500 33px/1.42 Inter;letter-spacing:-.3px;color:#23293a">${hl(s.truth)}</div>`}
-        </div>`, 'background:#fbf3c4');
+    case 'claim': {
+      if (s.cover) return light(`<div style="${body};top:150px">${shot(row, s.img, 560)}</div>
+        <div style="${body};top:756px">${pill(KICK.debunk, false)}
+          <div style="margin-top:24px;font:800 ${s.title.length > 44 ? 88 : 100}px/.92 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title)}</div>
+          <div style="margin-top:22px;font:500 32px/1.4 Inter;color:${C.dim}">${esc(s.body ?? '')}</div></div>`);
+      return light(`<div style="${body};top:150px">${shot(row, s.img, 420)}</div>
+        <div style="${body};top:606px;padding:30px 36px;border-radius:26px;background:#fff;border:2px solid ${C.s200}">
+          <div style="display:flex;align-items:center;gap:12px;font:700 26px Inter;color:#c2412d"><span style="width:30px;height:30px;border-radius:50%;background:#fde4df;color:#c2412d;font:800 22px/30px Inter;text-align:center">✕</span>Myth</div>
+          <div style="margin-top:14px;font:700 46px/1.2 Inter;letter-spacing:-1px;color:${C.ink}">${ul(s.claim)}</div></div>
+        <div style="${body};top:${s.claim.length > 34 ? 880 : 830}px;padding:32px 36px;border-radius:26px;background:${C.n900}">
+          <div style="display:flex;align-items:center;gap:12px;font:700 26px Inter;color:${C.s200}"><span style="width:30px;height:30px;border-radius:50%;background:${C.s200};color:${C.n900};font:800 22px/30px Inter;text-align:center">✓</span>Truth</div>
+          <div style="margin-top:14px;font:500 ${s.truth.length > 110 ? 36 : 39}px/1.42 Inter;letter-spacing:-.3px;color:#fff">${hl(s.truth)}</div></div>`);
     }
-    case 'paper': { // big shift: off-white page, serif title, yellow highlighted headings
-      const p = photo(row, s.img);
-      if (s.cover) return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:210px;font:400 108px/1.02 'Instrument Serif',serif;letter-spacing:-2px;color:#0a0e19">${esc(s.title)}</div>
-        <div style="position:absolute;left:100px;top:${s.img ? 700 : 820}px;font:500 30px Inter;color:#4a5060">${esc(s.kicker ?? 'Swipe →')}</div>
-        ${p ? `<div style="position:absolute;left:96px;right:96px;bottom:110px;height:430px;border-radius:24px;${bg(row, s.img)}"></div>` : ''}`, 'background:#f6f4ef');
-      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:180px;color:#0a0e19">
-          <div style="display:inline;font:700 60px/1.4 Inter;letter-spacing:-1.2px;background:linear-gradient(transparent 12%,#ffe14d 12%,#ffe14d 92%,transparent 92%);padding:0 8px;-webkit-box-decoration-break:clone;box-decoration-break:clone">${esc(s.head)}</div>
-          <div style="margin-top:50px;font:400 42px/1.5 Inter;letter-spacing:-.3px;color:#2a3040">${esc(s.body)}</div>
-          ${s.try ? `<div style="margin-top:50px;font:700 38px Inter">Try this:</div><div style="margin-top:16px;font:400 40px/1.5 Inter;color:#2a3040">${s.try.map((x) => `· ${esc(x)}`).join('<br>')}</div>` : ''}
-        </div>${p ? `<div style="position:absolute;left:96px;right:96px;bottom:100px;height:300px;border-radius:22px;${bg(row, s.img)}"></div>` : ''}
-        <div style="position:absolute;left:96px;bottom:44px;font:500 24px Inter;color:#8a8f9c">${i + 1} / ${total}</div>`, 'background:#f6f4ef');
+    case 'paper': {
+      if (s.cover) return light(`<div style="${body};top:170px">${pill(KICK[row.format] ?? 'Save this', false)}
+          <div style="margin-top:28px;font:800 ${s.title.length > 50 ? 112 : 124}px/.9 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title)}</div></div>
+        ${photo(row, s.img) ? `<div style="${body};bottom:150px">${shot(row, s.img, 380)}</div>` : ''}`);
+      return light(`<div style="${body};top:140px;bottom:140px;display:flex;flex-direction:column;justify-content:center">
+          <div style="font:800 150px/.8 ${DISP};color:${C.s300}">${pad2(i)}</div>
+          <div style="margin-top:26px;font:800 98px/.92 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.head)}</div>
+          <div style="margin-top:32px;font:400 45px/1.42 Inter;letter-spacing:-.3px;color:#2a3040">${esc(s.body)}</div>
+          ${s.try ? `<div style="margin-top:56px;padding:34px 38px;border-radius:28px;background:${C.n900}">
+            <div style="font:700 28px Inter;color:${C.s300}">Try this</div>
+            ${s.try.map((t) => `<div style="margin-top:18px;display:flex;gap:18px;font:600 41px/1.3 Inter;color:#fff"><span style="flex:none;width:40px;height:40px;margin-top:4px;border-radius:12px;background:${C.s200};color:${C.n900};font:800 26px/40px Inter;text-align:center">✓</span><span>${esc(t)}</span></div>`).join('')}</div>` : ''}</div>`);
     }
-    case 'doc': { // double benefit: a plain plan page people save
-      return box(`${handle(false)}<div style="position:absolute;left:96px;right:96px;top:170px;color:#14161c;font:400 37px/1.6 'JetBrains Mono',monospace">
-          <div style="font:600 48px 'JetBrains Mono',monospace;letter-spacing:-.8px">${esc(s.title)}</div>
-          ${s.sub ? `<div style="margin-top:10px;color:#6b7080">${esc(s.sub)}</div>` : ''}
-          <div style="margin-top:44px">${(s.lines ?? []).map((l) => l.startsWith('# ') ? `<div style="margin-top:26px;font-weight:600">${esc(l.slice(2))}</div>` : `<div>${esc(l)}</div>`).join('')}</div>
-          ${s.boxes ? `<div style="margin-top:50px;display:flex;gap:22px;flex-wrap:wrap">${s.boxes.map((b) => `<div style="border:3px solid #14161c;border-radius:6px;padding:18px 22px;font:600 32px 'JetBrains Mono',monospace">${esc(b)}</div>`).join('<div style="align-self:center;font:600 36px Inter">→</div>')}</div>` : ''}
-        </div>${s.img ? `<div style="position:absolute;left:96px;right:96px;bottom:110px;height:330px;${bg(row, s.img, 'filter:grayscale(1);')}border-radius:6px"></div>` : ''}
-        <div style="position:absolute;left:96px;right:96px;bottom:44px;display:flex;justify-content:space-between;font:400 22px 'JetBrains Mono',monospace;color:#8a8f9c"><span>brassawning.com</span><span>${i + 1}/${total}</span></div>`, 'background:#ffffff');
+    case 'doc': {
+      if (i === 0) return light(`<div style="${body};top:170px">${pill(KICK.plan, false)}
+          <div style="margin-top:28px;font:800 ${s.title.length > 34 ? 124 : 136}px/.9 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title.replace(/\.$/, ''))}</div>
+          <div style="margin-top:36px;font:500 40px/1.45 Inter;letter-spacing:-.3px;color:${C.dim}">${esc((s.lines ?? []).join(' ').replace(/^./, (c) => c.toUpperCase()))}</div></div>
+        ${s.boxes ? `<div style="${body};bottom:150px;display:flex;gap:16px">${s.boxes.map((b, k) => { const on = k === s.boxes.length - 1; return `<div style="flex:1;padding:26px 28px 30px;border-radius:26px;background:${on ? C.n900 : '#fff'};border:2px solid ${on ? C.n900 : C.s200}">
+            <div style="font:800 64px/1 ${DISP};color:${on ? C.s400 : C.s300}">${pad2(k + 1)}</div><div style="margin-top:14px;font:700 38px Inter;letter-spacing:-.5px;color:${on ? '#fff' : C.ink}">${esc(b)}</div></div>`; }).join('')}</div>` : ''}`);
+      const parts = []; let cur = null;
+      for (const l of s.lines ?? []) { if (l.startsWith('# ')) { cur = { h: l.slice(2), items: [] }; parts.push(cur); } else { if (!cur) { cur = { h: '', items: [] }; parts.push(cur); } cur.items.push(l); } }
+      const cnt = (s.lines ?? []).reduce((n, l) => n + (l.length > 34 ? 2 : 1), 0);
+      const fs = cnt <= 3 ? 60 : cnt <= 5 ? 52 : cnt <= 7 ? 46 : 42, cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+      return light(`<div style="${body};top:140px;bottom:140px;display:flex;flex-direction:column;justify-content:center">
+          <div style="font:800 ${cnt <= 7 ? 150 : 110}px/.8 ${DISP};color:${C.s300};margin-bottom:26px">${pad2(i)}</div>
+          <div style="font:800 ${s.title.length > 26 ? 92 : 120}px/.92 ${DISP};text-transform:uppercase;color:${C.ink}">${esc(s.title.replace(/\.$/, ''))}</div>
+          <div style="margin-top:44px;display:flex;flex-direction:column;gap:26px">${parts.map((p) => `<div style="padding:30px 36px 34px;border-radius:26px;background:#fff;border:2px solid ${C.s200}">
+            ${p.h ? `<div style="font:700 ${Math.round(fs * .66)}px Inter;color:${C.n600};text-transform:capitalize;margin-bottom:4px">${esc(p.h)}</div>` : ''}
+            ${p.items.map((t) => `<div style="margin-top:${Math.round(fs * .4)}px;display:flex;gap:${Math.round(fs * .45)}px;font:500 ${fs}px/1.28 Inter;letter-spacing:-.5px;color:${C.ink}"><span style="flex:none;width:${Math.round(fs * .8)}px;height:${Math.round(fs * .8)}px;margin-top:${Math.round(fs * .22)}px;border-radius:${Math.round(fs * .2)}px;border:3px solid ${C.n900};box-sizing:border-box"></span><span>${esc(cap(t.replace(/^\[\s?\]\s*/, '')))}</span></div>`).join('')}</div>`).join('')}</div></div>`);
     }
-    case 'end': { // call to action that matches the carousel's look
-      const dark = s.look === 'photo' || s.look === 'night';
-      const look = { photo: bg(row, s.img), night: `background:${TINTS.night}`, cream: 'background:#fbf3c4', paper: 'background:#f6f4ef', doc: 'background:#fff', tint: `background:${{ lilac: '#ece4fb', mint: '#e3f6ec', peach: '#fdeadf', sky: '#e4eefc' }[row._tint] ?? '#ece4fb'}` }[s.look] ?? 'background:#f6f4ef';
-      const ink = dark ? '#fff' : '#0a0e19';
-      return box(`${s.look === 'photo' ? '<div style="position:absolute;inset:0;background:rgba(5,8,18,.62)"></div>' : ''}${handle(dark)}
-        <div style="position:absolute;left:96px;right:96px;top:300px;color:${ink}">
-          <div style="font:${s.look === 'paper' ? "400 96px/1.04 'Instrument Serif',serif" : '800 78px/1.05 Inter'};letter-spacing:-2px">${esc(s.title ?? 'Want me to check your website?')}</div>
-          <div style="margin-top:60px;font:800 104px/1 Inter;letter-spacing:-4px">Comment <span style="${dark ? 'color:#ffe14d' : 'background:linear-gradient(transparent 55%,#ffe14d 55%);padding:0 6px'}">AUDIT</span></div>
-          <div style="margin-top:44px;font:500 36px/1.45 Inter;opacity:.85">${esc(s.body ?? "I'll send you a free 60-second video review of your website, with the first 3 things I'd fix.")}</div>
-          <div style="margin-top:56px;font:600 30px Inter;opacity:.75">Follow ${HANDLE} for a new one every day</div></div>`, look);
+    case 'end': { // every carousel ends the same way: a follow card for more, plus the free audit
+      return dark(`<div style="${body};top:170px">
+          <div style="font:800 ${(s.title ?? '').length > 40 ? 96 : 108}px/.92 ${DISP};text-transform:uppercase;color:#fff">${esc(s.title ?? 'Want me to check your website?')}</div>
+          <div style="margin-top:34px;display:flex;align-items:center;gap:18px;font:600 36px/1.35 Inter;color:${C.s200}">Comment <span style="padding:6px 18px;border-radius:12px;background:${LUNAR};color:${C.n900};font:800 38px Inter;letter-spacing:1px">AUDIT</span> for a free website review</div>
+          <div style="margin-top:44px;display:flex;flex-direction:column;gap:18px">${["A 60-second video of your site", "The first 3 things I'd fix", "It's free"].map((t) => `<div style="display:flex;align-items:center;gap:18px;font:500 34px Inter;color:${C.s100}"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:${C.n700};border:2px solid rgba(198,204,214,.3);color:${C.s200};font:800 24px/36px Inter;text-align:center;box-sizing:border-box">✓</span>${t}</div>`).join('')}</div></div>
+        <div style="${body};bottom:150px;padding:40px 40px 44px;border-radius:34px;background:${C.n800};border:2px solid rgba(198,204,214,.22)">
+          <div style="display:flex;align-items:center;gap:26px">
+            <div style="width:124px;height:124px;border-radius:50%;background:${C.n950};border:3px solid ${C.s300};display:flex;align-items:center;justify-content:center">${mark(64, true)}</div>
+            <div><div style="font:800 44px Inter;letter-spacing:-1px;color:#fff">${HANDLE}</div><div style="margin-top:6px;font:500 30px/1.35 Inter;color:${C.s300}">Website tips for small businesses.<br>A new one every day.</div></div></div>
+          <div style="margin-top:34px;padding:26px 0;border-radius:20px;background:${LUNAR};text-align:center;font:800 42px Inter;letter-spacing:-.5px;color:${C.n900}">Follow for more</div></div>`);
     }
   }
-  return box(`<div style="padding:100px;font:600 40px Inter">Unknown slide</div>`, 'background:#fff');
+  return light(`<div style="${body};top:200px;font:600 40px Inter">Unknown slide</div>`);
 }
 
 // ---------- photos ----------
@@ -123,7 +167,7 @@ async function nextPhoto(row, q) {
 async function lib() {
   if (!document.querySelector('link[data-cz-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTS; l.dataset.czFonts = '1'; document.head.appendChild(l); }
   if (!window.html2canvas) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'; s.onload = res; s.onerror = () => rej(new Error("Couldn't load the image exporter.")); document.head.appendChild(s); });
-  await Promise.all(["800 80px Inter", "400 80px 'Instrument Serif'", "400 30px 'JetBrains Mono'", "600 30px 'JetBrains Mono'"].map((f) => document.fonts.load(f).catch(() => {})));
+  await Promise.all(["800 80px Inter", "700 40px Inter", "600 40px Inter", "500 40px Inter", "400 40px Inter", "800 80px 'Barlow Condensed'"].map((f) => document.fonts.load(f).catch(() => {})));
 }
 async function hostPhotos(row) {
   const todo = Object.entries(row.photos ?? {}).filter(([, p]) => p.url && !p.hosted);

@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=24';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=40';
 import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=4';
 import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=4';
 import { THEMES, FONTS } from '../studio/themes.js?v=4';
