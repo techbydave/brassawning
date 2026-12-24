@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=40';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, setupNote, ARROW, $, trashBtn, armed, removeFolder } from '../core.js?v=42';
 import { renderSite, renderDash, normalise, INDUSTRIES, LOOKS, BRASS_PAGES } from '../site/kit.js?v=4';
 
 // The AI writes words and picks one of the industry's looks. It never writes layout code and never invents facts.
@@ -87,7 +87,7 @@ let industry = null;      // chosen before anything is built
 let tab = 'index.html', device = 'desktop';
 
 export async function render(v, args = []) {
-  if (args[0] !== 'client') return (await import('./create.js?v=4')).render(v, args);
+  if (args[0] !== 'client') return (await import('./create.js?v=5')).render(v, args);
   cur = null; content = null; imp = null; industry = null;
   v.innerHTML = header('Build from <em>their links.</em>', 'Pick the industry, paste their links or describe the business. The AI writes the words; each industry has its own hand-built design.', '<a class="btn ghost" href="#/build">Back to templates</a>') + `
   <div class="grid bgrid" id="bwrap">

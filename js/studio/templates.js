@@ -1,6 +1,7 @@
 // The first twenty starting points (sixty more are in more.js). The businesses are made up, and there are no reviews, awards or statistics in any of them,
 // so nothing false is left behind when a real owner's words go in. Prices are samples.
-import { MORE_TEMPLATES } from './more.js?v=4';
+import { MORE_TEMPLATES } from './more.js?v=5';
+import { LONGER } from './longer.js?v=5';
 const i = (title, body, x = {}) => ({ title, body, ...x });
 const S = (type, x) => ({ type, ...x });
 export const CATEGORIES = ['All', 'Food and stays', 'Shops', 'Services', 'Apps and software', 'Creative', 'Events'];
@@ -136,7 +137,20 @@ const ALL = [
     S('contact', { title: 'What needs fixing?', body: 'An address, a photo and a rough budget is plenty.', cta: 'Get a quote' })] } },
 ];
 const ORDER = ['glaze', 'darkroom', 'site', 'navy', 'speaker', 'alpine', 'emerald', 'undertow', 'blush', 'pulp', 'slate', 'iron', 'ember', 'gallery', 'velvet', 'butter', 'afterdark', 'mist', 'petal', 'daylight'];
+// Weaves the extra sections in. The last one always sits just before the contact form.
+function longer(t) {
+  const x = LONGER[t.id]; if (!x) return t;
+  const [hero, ...rest] = t.page.sections, end = rest.pop(), out = [hero]; if (rest[0]?.type === 'ticker') out.push(rest.shift());
+  // Try every place for the first two extras and keep the order with no two alike, or with the same picture, side by side.
+  const [a, b, c] = x, lead = (s) => s.art ?? s.items?.[0]?.art, base = [...out, ...rest], from = out.length; let mid, best = 1e9;
+  for (let p = from; p <= base.length; p++) for (let q = p; q <= base.length; q++) for (const [y, z] of [[a, b], [b, a]]) {
+    const m = [...base.slice(0, p), y, ...base.slice(p, q), z, ...base.slice(q), c]; let cost = Math.abs(p - from - 1) + Math.abs(q - from - 2) + (y === a ? 0 : 1);
+    for (let k = 1; k < m.length; k++) { if (m[k].type === m[k - 1].type) cost += 60; if (lead(m[k]) && lead(m[k]) === lead(m[k - 1])) cost += 30; if (k > 1 && lead(m[k]) && lead(m[k]) === lead(m[k - 2])) cost += 4; }
+    if (cost < best) { best = cost; mid = m; }
+  }
+  return { ...t, page: { ...t.page, sections: [...mid, end] } };
+}
 // The gallery deals one from each category in turn, so neighbours never look alike.
-const every = [...ORDER.map((id) => ALL.find((t) => t.id === id)), ...MORE_TEMPLATES];
+const every = [...ORDER.map((id) => ALL.find((t) => t.id === id)), ...MORE_TEMPLATES].map(longer);
 const piles = CATEGORIES.slice(1).map((c) => { const p = every.filter((t) => t.cat === c), old = p.filter((t) => ORDER.includes(t.id)), fresh = p.filter((t) => !ORDER.includes(t.id)); return Array.from({ length: p.length }, (_, k) => (k % 3 === 2 && old.length) || !fresh.length ? old.shift() : fresh.shift()); });
 export const TEMPLATES = Array.from({ length: Math.max(...piles.map((p) => p.length)) }, (_, k) => piles.map((p) => p[k])).flat().filter(Boolean);

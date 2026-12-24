@@ -1,8 +1,8 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=40';
-import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=4';
-import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=4';
-import { THEMES, FONTS } from '../studio/themes.js?v=4';
-import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=4';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=42';
+import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=5';
+import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=5';
+import { THEMES, FONTS } from '../studio/themes.js?v=5';
+import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=5';
 
 // Prompt-first site builder. A site is one JSON page; the AI proposes changes to it, clean() checks them, and
 // the preview, the zip and GitHub all come from the same render.
@@ -288,10 +288,10 @@ async function run(ask, fresh = false) {
   try {
     const whole = `{"reply":"one or two short sentences on what you made and what to add next","name":"the business name, or a short made-up working name if none was given","theme":"","font":"","colors":{"bg":"#","ink":"#","ac":"#","pn":"#","g1":"#","g2":"#","g3":"#"},"cta":"","tagline":"","email":"only if given","phone":"only if given","address":"only if given","seo":{"title":"","description":""},"sections":[...]}`;
     let sys, prompt;
-    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 6 to 8 sections: hero first, contact last, and an order that suits this business. Vary the types.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
-    else if (first) { sys = `You rewrite a website template for a real business. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nKeep the theme and most of the section order. Replace every sample name, price, time and claim. Drop or swap a section when the person gave no facts for it.\n\n${RULES}`; prompt = `Template:\n${JSON.stringify(slim(before))}\n\nThe person says:\n${ask}`; }
+    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 8 to 10 sections: hero first, contact last, and an order that suits this business. Vary the types, and never put two of one type side by side. A full page usually has a big picture moment, what they offer, how it works, one thing that makes them different, and answers to practical questions.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
+    else if (first) { sys = `You rewrite a website template for a real business. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nKeep the theme, the length and most of the section order. Replace every sample name, price, time and claim. When the person gave no facts for a section, swap it for one that needs none (a scene, a statement, how it works) instead of leaving the page short.\n\n${RULES}`; prompt = `Template:\n${JSON.stringify(slim(before))}\n\nThe person says:\n${ask}`; }
     else { sys = `You change an existing one-page website. ${ID_NOTE}\n\n${SHAPES}\n\nShape: {"reply":"one short sentence on what changed, or a question if the request is unclear","set":{"name","theme","colors","font","accent" (hex),"motion" ("full","calm","off"),"cta","tagline","email","phone","address"},"ops":[{"op":"update","id":"","fields":{}},{"op":"add","after":"section id, or \\"start\\"","section":{}},{"op":"remove","id":""},{"op":"move","id":"","after":""}]}\nLeave out "set" or "ops" if unused. In "fields", give only what changes; if "items" changes, give the full list and keep the others word for word. Change only what was asked.\n\n${RULES}`; prompt = `Current page:\n${JSON.stringify(slim(before))}\n\n${history ? `Earlier:\n${history}\n\n` : ''}Change requested: ${ask}`; }
-    const out = parseJSON(await ai(sys, prompt, { json: true, max: fresh || first ? 9000 : 7000 }));
+    const out = parseJSON(await ai(sys, prompt, { json: true, max: fresh || first ? 12000 : 8000 }));
     if (row !== r) return; // another site was opened while the AI was working
     let next;
     if (fresh || first) {

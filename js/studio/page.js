@@ -2,10 +2,10 @@
 // The AI and the editor only change the JSON; layout, type, light and motion live here. The base CSS is the finished,
 // still page. The runtime adds motion on top by writing scroll progress into --p, so a page with no JavaScript,
 // reduced motion or an old browser is always complete and readable.
-import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=4';
-import { THEMES, FONTS } from './themes.js?v=4';
-import { RUNTIME, EDITOR } from './runtime.js?v=4';
-import { css } from './style.js?v=4';
+import { LIB, ART_IDS, BASE, fileOf, isCut } from './library.js?v=5';
+import { THEMES, FONTS } from './themes.js?v=5';
+import { RUNTIME, EDITOR } from './runtime.js?v=5';
+import { css } from './style.js?v=5';
 
 export const TYPES = {
   hero: 'Hero', drift: 'Drifting photo wall', scene: 'Full-screen photo', statement: 'Big statement', panels: 'Opening panels', stack: 'Stacking cards', rail: 'Sideways gallery', feature: 'Picture and text',
@@ -126,7 +126,7 @@ export function render(page, { edit = false, still = false, jump = '', base = BA
       case 'stack': return `<section class="s stack" ${id}><div class="w">${h2}<div>${its.map((x, i) => `<article class="card" data-p="cover">${fig(x, `${b}.items.${i}`, { p: '' })}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}<div>${T('p', x.body, `${b}.items.${i}.body`)}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</div></div></article>`).join('')}</div></div></section>`;
       case 'rail': return `<section class="s rail" ${id} data-p="pin"><div class="pin"><div class="w" style="width:100%">${h2}</div><div class="track" tabindex="0" role="group" aria-label="${esc(s.title)}">${its.map((x, i) => `<article>${fig(x, `${b}.items.${i}`, { p: '' })}<div class="hd2">${T('h3', x.title, `${b}.items.${i}.title`)}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</div>${T('p', x.body, `${b}.items.${i}.body`)}</article>`).join('')}</div></div></section>`;
       case 'feature': return `<section class="s feature${s.flip ? ' flip' : ''}" ${id}><div class="w">${fig(s, b, { p: 'enter' })}<div>${h2}${lead}${acts(s, b)}</div></div></section>`;
-      case 'grid': return `<section class="s grid" ${id}><div class="w">${h2}<div class="cells n${its.length}">${its.map((x, i) => { const has = x.img || x.art, cut = !x.img && isCut(x.art); return `<article class="cell${cut ? ' ob' : has ? ' pic' : ''}"${IN(i % 3)}>${has ? fig(x, `${b}.items.${i}`) : ''}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</div></article>`; }).join('')}</div></div></section>`;
+      case 'grid': return `<section class="s grid" ${id}><div class="w">${h2}<div class="cells n${its.length}${its.some((x) => x.img || x.art) ? '' : ' plain'}">${its.map((x, i) => { const has = x.img || x.art, cut = !x.img && isCut(x.art); return `<article class="cell${cut ? ' ob' : has ? ' pic' : ''}"${IN(i % 3)}>${has ? fig(x, `${b}.items.${i}`) : ''}<div class="tx">${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</div></article>`; }).join('')}</div></div></section>`;
       case 'steps': return `<section class="s steps" ${id}><div class="w">${h2}<ol data-p="line"><i aria-hidden="true"></i>${its.map((x, i) => `<li>${T('h3', x.title, `${b}.items.${i}.title`)}${T('p', x.body, `${b}.items.${i}.body`)}</li>`).join('')}</ol></div></section>`;
       case 'list': return `<section class="s lst" ${id}><div class="w">${h2}<ul class="rows" data-fx="peek">${its.map((x, i) => `<li>${x.img || x.art ? `<span class="pk" aria-hidden="true"${M(`${b}.items.${i}`)}>${im(x)}</span>` : ''}${T('h3', x.title, `${b}.items.${i}.title`)}${x.body ? T('p', x.body, `${b}.items.${i}.body`) : '<p></p>'}${T('span', x.meta, `${b}.items.${i}.meta`, 'mt')}</li>`).join('')}</ul>${s.note ? `<p class="nt"${E(b + '.note')}>${esc(s.note)}</p>` : ''}</div></section>`;
       case 'plans': return `<section class="s" ${id}><div class="w">${h2}<div class="pl">${its.map((x, i) => `<article${IN(i)}>${T('h3', x.title, `${b}.items.${i}.title`)}${x.meta ? `<p class="pr"><span${E(`${b}.items.${i}.meta`)}>${esc(x.meta)}</span>${x.per ? `<small${E(`${b}.items.${i}.per`)}>${esc(x.per)}</small>` : ''}</p>` : ''}${T('p', x.body, `${b}.items.${i}.body`)}${x.points?.length ? `<ul>${x.points.map((q, j) => `<li${E(`${b}.items.${i}.points.${j}`)}>${esc(q)}</li>`).join('')}</ul>` : ''}<a class="b${i === 1 ? '' : ' o'}" href="#contact"${E(`${b}.items.${i}.cta`)}>${esc(x.cta || 'Choose ' + x.title)}</a></article>`).join('')}</div></div></section>`;

@@ -1,7 +1,7 @@
 // Carousels: a batch of carousels in the 7 formats from Dave's reference video (problem + fix, list with opinion,
 // never again, debunk, big shift, double benefit, relatable callout). Real photos come from Pexels / Unsplash,
 // are copied into our storage, then each slide is drawn at 1080x1350 and the carousel is scheduled on Instagram.
-import { sb, api, esc, header, toast, busy, upload, fmtTime, setupNote, $, $$ } from '../core.js?v=40';
+import { sb, api, esc, header, toast, busy, upload, fmtTime, setupNote, $, $$ } from '../core.js?v=42';
 
 const W = 1080, H = 1350;
 const FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@700;800&display=swap';
