@@ -195,10 +195,7 @@ async function draw(row) {
   await sb.from('ba_carousels').update({ urls, status: row.status === 'scheduled' ? 'scheduled' : 'drawn', error: null }).eq('id', row.id);
   if (row.status !== 'scheduled') row.status = 'drawn';
 }
-function credits(row) {
-  const by = [...new Map(Object.values(row.photos ?? {}).filter((p) => p.by).map((p) => [p.by + p.source, p])).values()];
-  return by.length ? `\n\nPhotos: ${by.map((p) => `${p.by} on ${p.source === 'unsplash' ? 'Unsplash' : 'Pexels'}`).join(', ')}` : '';
-}
+function credits() { return ''; } // photo credit isn't required by the Unsplash or Pexels licence, so captions stay clean
 async function schedule(row) {
   if (!accounts) accounts = (await api('social', 'accounts')).accounts;
   const ig = accounts.find((a) => a.platform === 'instagram' && /brassawning/i.test(a.username)) ?? accounts.find((a) => a.platform === 'instagram');
