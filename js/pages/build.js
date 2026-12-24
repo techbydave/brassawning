@@ -87,7 +87,7 @@ let industry = null;      // chosen before anything is built
 let tab = 'index.html', device = 'desktop';
 
 export async function render(v, args = []) {
-  if (args[0] !== 'client') return (await import('./create.js?v=4')).render(v, args);
+  if (args[0] !== 'client') return (await import('./create.js?v=5')).render(v, args);
   cur = null; content = null; imp = null; industry = null;
   v.innerHTML = header('Build from <em>their links.</em>', 'Pick the industry, paste their links or describe the business. The AI writes the words; each industry has its own hand-built design.', '<a class="btn ghost" href="#/build">Back to templates</a>') + `
   <div class="grid bgrid" id="bwrap">

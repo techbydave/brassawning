@@ -1,9 +1,11 @@
 // The first twenty starting points (sixty more are in more.js). The businesses are made up, and there are no reviews, awards or statistics in any of them,
 // so nothing false is left behind when a real owner's words go in. Prices are samples.
-import { MORE_TEMPLATES } from './more.js?v=4';
+import { MORE_TEMPLATES } from './more.js?v=5';
+import { SHOWCASE_TEMPLATES } from './showcase.js?v=5';
 const i = (title, body, x = {}) => ({ title, body, ...x });
 const S = (type, x) => ({ type, ...x });
-export const CATEGORIES = ['All', 'Food and stays', 'Shops', 'Services', 'Apps and software', 'Creative', 'Events'];
+// 'New' is not a category of its own: it shows the fifty long templates made from the website Reels.
+export const CATEGORIES = ['All', 'New', 'Food and stays', 'Shops', 'Services', 'Apps and software', 'Creative', 'Events'];
 const ALL = [
   { id: 'speaker', cat: 'Shops', label: 'Product launch', note: 'The product breaks through the headline', page: { name: 'Orrin', theme: 'signal', cta: 'Order yours', tagline: 'One loud, handsome speaker.', email: 'hello@example.com', sections: [
     S('hero', { layout: 'depth', title: 'ORRIN', body: 'A speaker built like furniture and tuned like an instrument.', cta: 'Order for $690', art: 'speaker' }),
@@ -138,5 +140,9 @@ const ALL = [
 const ORDER = ['glaze', 'darkroom', 'site', 'navy', 'speaker', 'alpine', 'emerald', 'undertow', 'blush', 'pulp', 'slate', 'iron', 'ember', 'gallery', 'velvet', 'butter', 'afterdark', 'mist', 'petal', 'daylight'];
 // The gallery deals one from each category in turn, so neighbours never look alike.
 const every = [...ORDER.map((id) => ALL.find((t) => t.id === id)), ...MORE_TEMPLATES];
-const piles = CATEGORIES.slice(1).map((c) => { const p = every.filter((t) => t.cat === c), old = p.filter((t) => ORDER.includes(t.id)), fresh = p.filter((t) => !ORDER.includes(t.id)); return Array.from({ length: p.length }, (_, k) => (k % 3 === 2 && old.length) || !fresh.length ? old.shift() : fresh.shift()); });
-export const TEMPLATES = Array.from({ length: Math.max(...piles.map((p) => p.length)) }, (_, k) => piles.map((p) => p[k])).flat().filter(Boolean);
+const piles = CATEGORIES.slice(2).map((c) => { const p = every.filter((t) => t.cat === c), old = p.filter((t) => ORDER.includes(t.id)), fresh = p.filter((t) => !ORDER.includes(t.id)); return Array.from({ length: p.length }, (_, k) => (k % 3 === 2 && old.length) || !fresh.length ? old.shift() : fresh.shift()); });
+// The new long templates come first, dealt the same way, then the earlier eighty.
+const newPiles = CATEGORIES.slice(2).map((c) => SHOWCASE_TEMPLATES.filter((t) => t.cat === c));
+const deal = (ps) => Array.from({ length: Math.max(...ps.map((p) => p.length)) }, (_, k) => ps.map((p) => p[k])).flat().filter(Boolean);
+export const TEMPLATES = [...deal(newPiles), ...deal(piles)];
+export const inCategory = (t, c) => c === 'All' || (c === 'New' ? !!t.fresh : t.cat === c);

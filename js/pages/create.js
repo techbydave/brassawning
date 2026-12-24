@@ -1,8 +1,8 @@
 import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=40';
-import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, newId } from '../studio/page.js?v=4';
-import { TEMPLATES, CATEGORIES } from '../studio/templates.js?v=4';
-import { THEMES, FONTS } from '../studio/themes.js?v=4';
-import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=4';
+import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, MAX_SECTIONS, newId } from '../studio/page.js?v=5';
+import { TEMPLATES, CATEGORIES, inCategory } from '../studio/templates.js?v=5';
+import { THEMES, FONTS } from '../studio/themes.js?v=5';
+import { ART_IDS, LIB, BASE, fileOf, isCut } from '../studio/library.js?v=5';
 
 // Prompt-first site builder. A site is one JSON page; the AI proposes changes to it, clean() checks them, and
 // the preview, the zip and GitHub all come from the same render.
@@ -32,13 +32,13 @@ function home() {
       <div class="row"><span id="picked" class="small"></span><span class="spacer"></span><button class="sb-send" type="submit" aria-label="Build the website">${IC.send}</button></div></form>
     <div class="sb-ideas">${IDEAS.map((x) => `<button type="button">${esc(x)}</button>`).join('')}</div></section>
   <section id="mine"></section>
-  <div class="sb-bar"><h2>Start from a template</h2><div class="tabs" id="cats">${CATEGORIES.map((c) => `<button data-c="${esc(c)}">${esc(c)} <i>${c === 'All' ? TEMPLATES.length : TEMPLATES.filter((t) => t.cat === c).length}</i></button>`).join('')}</div><input class="in sb-find" id="find" type="search" placeholder="Search templates" aria-label="Search templates"></div>
+  <div class="sb-bar"><h2>Start from a template</h2><div class="tabs" id="cats">${CATEGORIES.map((c) => `<button data-c="${esc(c)}">${esc(c)} <i>${TEMPLATES.filter((t) => inCategory(t, c)).length}</i></button>`).join('')}</div><input class="in sb-find" id="find" type="search" placeholder="Search templates" aria-label="Search templates"></div>
   <div class="sb-grid" id="tg"></div>`;
   const area = $('#p');
   // Only templates near the screen hold a live page. The rest are plain colour, so eighty of them stay light.
   const io = new IntersectionObserver((es) => es.forEach((e) => { const box = e.target.querySelector('.sb-th'), t = TEMPLATES.find((x) => x.id === e.target.dataset.t); if (!box || !t) return; if (e.isIntersecting) { if (!box.firstChild) thumb(box, t.page); } else box.replaceChildren(); }), { rootMargin: '700px' });
   let find = '';
-  const hit = (t) => (cat === 'All' || t.cat === cat) && find.split(' ').every((w) => `${t.label} ${t.note} ${t.page.name} ${t.page.tagline} ${t.cat}`.toLowerCase().includes(w));
+  const hit = (t) => inCategory(t, cat) && find.split(' ').every((w) => `${t.label} ${t.note} ${t.page.name} ${t.page.tagline} ${t.cat}`.toLowerCase().includes(w));
   const paint = () => {
     $$('#cats button').forEach((b) => { const on = b.dataset.c === cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     io.disconnect(); const list = TEMPLATES.filter(hit);
@@ -162,7 +162,7 @@ addEventListener('message', (e) => {
   if (m.t === 'text') { const n = structuredClone(page); if (put(n, m.path, String(m.value))) set(n, { quiet: true }); }
   if (m.t === 'pic') swapPicture(String(m.path));
 });
-const PATH = /^(tagline|sections\.\d{1,2}(\.items\.\d{1,2})?(\.(title|body|text|note|cta|cta2|meta|per|points\.\d))?)$/;
+const PATH = /^(tagline|sections\.\d{1,2}(\.items\.\d{1,2})?(\.(title|body|text|note|word|cta|cta2|meta|per|points\.\d))?)$/;
 function at(o, path) { return path.split('.').reduce((x, k) => (x && Object.hasOwn(x, k) ? x[k] : undefined), o); }
 function put(o, path, val) { if (!PATH.test(path)) return false; const k = path.split('.'), last = k.pop(), t = k.length ? at(o, k.join('.')) : o; if (!t || typeof t !== 'object') return false; t[last] = val; return true; }
 function swapPicture(path) {
@@ -202,7 +202,7 @@ function chatPanel(el) {
 const label = (s) => s.title || s.text || s.items?.map((i) => i.title).join(', ') || '';
 function sectionPanel(el) {
   el.className = 'sb-sec';
-  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ depth: 'Object in type', float: 'Floating objects', mask: 'Photo in letters', spotlight: 'Spotlight', slices: 'Slices', tunnel: 'Photo tunnel', cinema: 'Full photo', liquid: 'Moving light', particles: 'Particles', orbit: '3D ring', split: 'Side by side' }[l]}</button>`).join('')}</div>` : ''}`).join('')
+  el.innerHTML = page.sections.map((s, i) => `<div class="sb-row${s.id === sel ? ' on' : ''}" data-i="${i}"><button class="grow" data-a="go"><b>${TYPES[s.type]}</b><small>${esc(label(s).slice(0, 60))}</small></button><button data-a="up" aria-label="Move up"${i ? '' : ' disabled'}>${IC.up}</button><button data-a="down" aria-label="Move down"${i < page.sections.length - 1 ? '' : ' disabled'}>${IC.down}</button>${trashBtn(s.id, TYPES[s.type])}</div>${s.type === 'hero' ? `<div class="sb-lay" data-i="${i}">${LAYOUTS.map((l) => `<button data-l="${l}" class="${s.layout === l ? 'on' : ''}">${{ depth: 'Object in type', float: 'Floating objects', mask: 'Photo in letters', spotlight: 'Spotlight', slices: 'Slices', tunnel: 'Photo tunnel', cinema: 'Full photo', liquid: 'Moving light', particles: 'Particles', orbit: '3D ring', split: 'Side by side', glow: 'Product glow', arch: 'Arched window', sky: 'Sky', marquee: 'Giant words', paper: 'Editorial', doors: 'Sliding doors', bento: 'Bento grid' }[l]}</button>`).join('')}</div>` : ''}`).join('')
     + `<div class="field" style="margin-top:16px"><label for="add">Add a section</label><select class="in" id="add"><option value="">Choose one</option>${Object.entries(TYPES).filter(([k]) => k !== 'hero' && !(k === 'contact' && page.sections.some((s) => s.type === 'contact'))).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>`;
   const move = (n) => { if (working) toast('Wait for the current change to finish.', true); return !working && n; };
   el.onclick = (e) => {
@@ -214,7 +214,7 @@ function sectionPanel(el) {
   };
   $('#add').onchange = (e) => {
     const k = e.target.value; if (!k || !move(true)) return;
-    if (page.sections.length >= 16) return toast('That is the most sections a page can hold.', true);
+    if (page.sections.length >= MAX_SECTIONS) return toast('That is the most sections a page can hold.', true);
     const donor = TEMPLATES.flatMap((t) => t.page.sections).find((s) => s.type === k), n = structuredClone(page), s = cleanSection({ ...structuredClone(donor), id: newId() });
     const c = n.sections.findIndex((x) => x.type === 'contact'); n.sections.splice(c > -1 ? c : n.sections.length, 0, s); sel = s.id; set(n, { jump: s.id }); toast('Added with sample words. Change them before you publish.');
   };
@@ -252,6 +252,13 @@ const SHAPES = `Section types and their fields:
   "tunnel" flying through photos: photographers, portfolios. arts: 8-10 picture names. title 2-3 words
   "orbit" a 3D ring of pictures: studios, portfolios, shops with many things. arts: 6-10 picture names
   "split" type beside a tall photo
+  "glow" a product photo on a glowing stage with one giant outlined word behind it: products, beauty, drinks, jewellery, cars, studios. word: 1 word, 4-8 letters
+  "arch" a photo that settles into an arched window beside the headline: bakeries, florists, yoga, hotels, boutiques, calm services
+  "sky" a wide photo under soft drifting cloud, centred headline: places, stays, venues, counselling, wellness, property
+  "marquee" giant words running sideways behind a tilted photo card: loud shops, food counters, gyms, sales. word: 1-2 short words
+  "paper" a clean headline over a wide photo with a hand-drawn line: trades, clinics, firms, cafés. arts: 1 more picture for a small inset card
+  "doors" a photo that slides open like two doors onto one giant word: trades, travel, moving, events. word: 1 word, 4-8 letters
+  "bento" a grid of tiles: headline, three or four photos, the intro and the button: salons, barbers, restaurants, studios. arts: 3 more picture names
 - scene: title (2-6 words), body, art. A photo that opens to full screen while scrolling. Use one or two per page
 - drift: title, arts (6-8 picture names). Two rows of photos sliding past each other
 - statement: text (12-26 words, one clear idea), note
@@ -265,6 +272,10 @@ const SHAPES = `Section types and their fields:
 - plans: title, items [{title, meta (price), per, body, points [..], cta}] 2-3
 - ticker: items [{title}] 4-7 items of 1-3 words
 - faq: title, items [{title (question), body (answer)}]
+- bento: title, body, items [{title, body, meta, art}] 4-6 tiles of different sizes; give art to about half
+- marquee: items [{title, art}] 3-6 words of 1-2 words each, sliding past in giant type; art on one or two puts a small photo between the words
+- arches: title, body, items [{title, body, meta, art}] 2-4 photos in arched windows: rooms, spaces, collections
+- columns: title, body, items [{title (short caption), art}] 6-9 photos in three columns that move at different speeds
 - contact: title (2-4 words), body, cta (always last)`;
 const RULES = `The standard is a site a top studio would put in its portfolio. That means:
 - One idea per screen, very short headlines, and pictures doing the work. At least half the sections carry art.
@@ -288,7 +299,7 @@ async function run(ask, fresh = false) {
   try {
     const whole = `{"reply":"one or two short sentences on what you made and what to add next","name":"the business name, or a short made-up working name if none was given","theme":"","font":"","colors":{"bg":"#","ink":"#","ac":"#","pn":"#","g1":"#","g2":"#","g3":"#"},"cta":"","tagline":"","email":"only if given","phone":"only if given","address":"only if given","seo":{"title":"","description":""},"sections":[...]}`;
     let sys, prompt;
-    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 6 to 8 sections: hero first, contact last, and an order that suits this business. Vary the types.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
+    if (fresh) { sys = `You design one-page websites for Brass Awning. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nUse 10 to 13 sections: hero first, contact last, and an order that suits this business. Vary the types, and put a picture section between text sections.\n\n${RULES}`; prompt = `Build a website for this request:\n${ask}`; }
     else if (first) { sys = `You rewrite a website template for a real business. ${ID_NOTE}\n\n${SHAPES}\n\nShape: ${whole}\nKeep the theme and most of the section order. Replace every sample name, price, time and claim. Drop or swap a section when the person gave no facts for it.\n\n${RULES}`; prompt = `Template:\n${JSON.stringify(slim(before))}\n\nThe person says:\n${ask}`; }
     else { sys = `You change an existing one-page website. ${ID_NOTE}\n\n${SHAPES}\n\nShape: {"reply":"one short sentence on what changed, or a question if the request is unclear","set":{"name","theme","colors","font","accent" (hex),"motion" ("full","calm","off"),"cta","tagline","email","phone","address"},"ops":[{"op":"update","id":"","fields":{}},{"op":"add","after":"section id, or \\"start\\"","section":{}},{"op":"remove","id":""},{"op":"move","id":"","after":""}]}\nLeave out "set" or "ops" if unused. In "fields", give only what changes; if "items" changes, give the full list and keep the others word for word. Change only what was asked.\n\n${RULES}`; prompt = `Current page:\n${JSON.stringify(slim(before))}\n\n${history ? `Earlier:\n${history}\n\n` : ''}Change requested: ${ask}`; }
     const out = parseJSON(await ai(sys, prompt, { json: true, max: fresh || first ? 9000 : 7000 }));

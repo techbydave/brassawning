@@ -40,6 +40,9 @@ const MORE = {
   righteous: { label: 'Righteous', fd: '"Righteous",system-ui,sans-serif', fb: '"Outfit",system-ui,sans-serif', dw: 400, k: 0.94, ls: '-.03em', cw: 0.55, fonts: 'family=Righteous&family=Outfit:wght@400;500;600', lh: 0.94 },
   space: { label: 'Space Grotesk', fd: '"Space Grotesk",system-ui,sans-serif', fb: '"Space Grotesk",system-ui,sans-serif', dw: 600, k: 0.92, ls: '-.06em', cw: 0.52, fonts: 'family=Space+Grotesk:wght@400;500;600', lh: 0.94 },
   rubik: { label: 'Rubik', fd: '"Rubik",system-ui,sans-serif', fb: '"Rubik",system-ui,sans-serif', dw: 800, k: 0.88, ls: '-.05em', cw: 0.58, fonts: 'family=Rubik:wght@400;500;600;800', lh: 0.92 },
+  fraunces: { label: 'Fraunces', fd: '"Fraunces",Georgia,serif', fb: '"Figtree",system-ui,sans-serif', dw: 500, k: 0.96, ls: '-.045em', cw: 0.56, fonts: 'family=Fraunces:opsz,wght@9..144,400..600&family=Figtree:wght@400;500;600', lh: 0.94 },
+  jakarta: { label: 'Plus Jakarta Sans', fd: '"Plus Jakarta Sans",system-ui,sans-serif', fb: '"Plus Jakarta Sans",system-ui,sans-serif', dw: 700, k: 0.9, ls: '-.055em', cw: 0.56, fonts: 'family=Plus+Jakarta+Sans:wght@400;500;600;700', lh: 0.94 },
+  outfit: { label: 'Outfit', fd: '"Outfit",system-ui,sans-serif', fb: '"Outfit",system-ui,sans-serif', dw: 600, k: 0.94, ls: '-.05em', cw: 0.53, fonts: 'family=Outfit:wght@400;500;600', lh: 0.94 },
   playfair: { label: 'Playfair Display', fd: '"Playfair Display",Georgia,serif', fb: '"Karla",system-ui,sans-serif', dw: 500, k: 0.98, ls: '-.04em', cw: 0.56, fonts: 'family=Playfair+Display:wght@500&family=Karla:wght@400;500;600', lh: 0.96 },
 };
 const typeOf = ({ fd, fb, dw, k, ls, cw, fonts, up, lh }) => ({ label: fd.split('"')[1], fd, fb, dw, k, ls, cw, fonts, up, lh });
