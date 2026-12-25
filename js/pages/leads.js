@@ -16,12 +16,14 @@ let filter = 'due', q = '';
 
 export async function render(v, args) {
   v.innerHTML = header('Calls &amp; <em>leads.</em>', 'Who to call, what happened, and when to call back.', `<button class="btn lunar" id="add">Add a lead ${ARROW}</button>`) +
+    `<div id="reqs" style="margin-bottom:22px"></div>` +
     `<div class="row" style="margin-bottom:16px"><div class="tabs" id="flt">${[['due', 'To call now'], ['all', 'All'], ...STAGES].map(([k, l]) => `<button data-k="${k}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
      <span class="spacer"></span><input class="in" id="q" placeholder="Search name, area, type" style="max-width:280px" value="${esc(q)}" aria-label="Search leads"></div>
      <div class="card scroll-x"><table class="t"><thead><tr><th>Business</th><th>Area</th><th>Rating</th><th>Phone</th><th>Stage</th><th>Next call</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty"><span class="spin"></span></td></tr></tbody></table></div>`;
   $('#flt').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.k; document.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x === b)); load(); };
   let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value.trim(); load(); }, 250); };
   $('#add').onclick = () => edit({});
+  loadReqs();
   await load();
   if (args?.[0]) { const { data } = await sb.from('wc_leads').select('*').eq('id', args[0]).maybeSingle(); if (data) open(data); }
 }
@@ -95,5 +97,29 @@ function edit(l) {
       if (error) return toast(error.message, true); toast('Saved.'); close(); load();
     };
     const del = $('#del', d); if (del) del.onclick = async () => { if (!confirm(`Delete ${l.name}? This can't be undone.`)) return; const { error } = await sb.from('wc_leads').delete().eq('id', l.id); if (error) return toast(error.message, true); toast('Deleted.'); close(); load(); };
+  });
+}
+
+// ---------- quote requests from the brassawning.com form (saved by the ba-quote edge function) ----------
+const RQ = [['new', 'New'], ['replied', 'Replied'], ['won', 'Won'], ['lost', 'Lost']];
+async function loadReqs() {
+  const box = $('#reqs'); if (!box) return;
+  const { data, error } = await sb.from('ba_quotes').select('*').order('created_at', { ascending: false }).limit(30);
+  if (error) { box.innerHTML = `<div class="note bad">${esc(error.message)}</div>`; return; }
+  const rows = data ?? [], fresh = rows.filter((r) => r.status === 'new').length;
+  if (!rows.length) { box.innerHTML = `<div class="card"><div class="small muted" style="padding:4px 2px">Website requests: none yet. When someone sends the quote form on brassawning.com, it shows up here and in your email.</div></div>`; return; }
+  const tel = (p) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length === 10 ? `+1${d}` : `+${d}`; };
+  box.innerHTML = `<div class="card scroll-x"><div class="row" style="margin-bottom:10px"><b>Website requests</b>${fresh ? ` <span class="chip navy">${fresh} new</span>` : ''}<span class="spacer"></span><span class="small muted">From the quote form on brassawning.com</span></div>
+    <table class="t"><thead><tr><th>Who</th><th>Plan</th><th>Contact</th><th>Message</th><th>When</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `<tr>
+      <td><div style="font-weight:600">${esc(r.name)}</div><div class="small muted">${esc(r.business ?? '')}</div></td>
+      <td class="small">${esc(r.plan ?? '')}</td>
+      <td class="small"><a href="tel:${esc(tel(r.phone))}">${esc(r.phone)}</a><br><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Your website quote from Brass Awning')}">${esc(r.email)}</a></td>
+      <td class="small" style="max-width:320px;white-space:pre-wrap">${esc((r.message ?? '').slice(0, 280))}</td>
+      <td class="small muted">${esc(ago(r.created_at))}</td>
+      <td><select class="in" data-id="${r.id}" aria-label="Status for ${esc(r.name)}" style="min-width:110px">${RQ.map(([k, l]) => `<option value="${k}"${k === r.status ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  box.querySelectorAll('select[data-id]').forEach((el) => el.onchange = async () => {
+    const { error } = await sb.from('ba_quotes').update({ status: el.value }).eq('id', el.dataset.id);
+    if (error) toast(error.message, 'bad'); else { toast('Saved'); loadReqs(); }
   });
 }
