@@ -1,4 +1,4 @@
-import { sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=40';
+import { quoteBadge, sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=40';
 
 const STAGES = [['new', 'Not called'], ['called', 'Called'], ['callback', 'Call back'], ['interested', 'Interested'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['live', 'Live client'], ['lost', 'Not interested']];
 const stageName = (s) => (STAGES.find((x) => x[0] === s) ?? [s, s])[1];
@@ -109,7 +109,7 @@ async function loadReqs() {
   const rows = data ?? [], fresh = rows.filter((r) => r.status === 'new').length;
   if (!rows.length) { box.innerHTML = `<div class="card"><div class="small muted" style="padding:4px 2px">Website requests: none yet. When someone sends the quote form on brassawning.com, it shows up here and in your email.</div></div>`; return; }
   const tel = (p) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length === 10 ? `+1${d}` : `+${d}`; };
-  box.innerHTML = `<div class="card scroll-x"><div class="row" style="margin-bottom:10px"><b>Website requests</b>${fresh ? ` <span class="chip navy">${fresh} new</span>` : ''}<span class="spacer"></span><span class="small muted">From the quote form on brassawning.com</span></div>
+  box.innerHTML = `<div class="card scroll-x"><div class="row" style="margin-bottom:10px"><b>Website requests</b>${fresh ? ` <span class="chip navy">${fresh} new</span>` : ''}<span class="spacer"></span><span class="small muted">From the quote form on brassawning.com</span>${alerts()}</div>
     <table class="t"><thead><tr><th>Who</th><th>Plan</th><th>Contact</th><th>Message</th><th>When</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `<tr>
       <td><div style="font-weight:600">${esc(r.name)}</div><div class="small muted">${esc(r.business ?? '')}</div></td>
       <td class="small">${esc(r.plan ?? '')}</td>
@@ -120,6 +120,11 @@ async function loadReqs() {
     </tr>`).join('')}</tbody></table></div>`;
   box.querySelectorAll('select[data-id]').forEach((el) => el.onchange = async () => {
     const { error } = await sb.from('ba_quotes').update({ status: el.value }).eq('id', el.dataset.id);
-    if (error) toast(error.message, 'bad'); else { toast('Saved'); loadReqs(); }
+    if (error) toast(error.message, 'bad'); else { toast('Saved'); loadReqs(); quoteBadge(); }
   });
+  const on = $('#alerts', box); if (on) on.onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Desktop alerts are on. Keep the dashboard open in a tab.' : 'Alerts stay off. You can turn them on in your browser settings.'); loadReqs(); };
 }
+// A button to turn on desktop alerts, shown until the browser has an answer.
+const alerts = () => ('Notification' in window && Notification.permission === 'default' ? ` <button class="btn ghost sm" id="alerts" style="margin-left:10px">Turn on desktop alerts</button>` : '');
+// New requests appear here the moment they arrive.
+window.addEventListener('ba:quote', () => { if (document.getElementById('reqs')) loadReqs(); });

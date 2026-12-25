@@ -122,7 +122,7 @@ function shell() {
   app.innerHTML = `<div class="shell">
     <nav class="rail" aria-label="Dashboard">
       <div class="brand"><img src="assets/mark.svg" alt="">Brass Awning</div>
-      ${NAV.map(([r, label, icon]) => icon ? `<a href="#/${r}" data-r="${r}">${icon}<span>${label}</span><span class="badge" data-badge="${r}" hidden></span></a>` : `<div class="sec">${label}</div>`).join('')}
+      ${NAV.map(([r, label, icon]) => icon ? `<a href="#/${r}" data-r="${r}">${icon}<span>${label}</span>${r === 'leads' ? '<span class="badge hot" data-badge="quotes" title="New website requests" hidden></span>' : ''}<span class="badge" data-badge="${r}" hidden></span></a>` : `<div class="sec">${label}</div>`).join('')}
       <div class="me"><img src="assets/dave.jpg" alt=""><div><div style="color:#fff;font-weight:600">Dave</div><div style="color:var(--s500)">${esc(USER?.email ?? '')}</div></div><button id="signout">Sign out</button></div>
     </nav>
     <main class="main" id="view" tabindex="-1"></main>
@@ -273,7 +273,37 @@ async function start() {
   if (RECOVERY) { history.replaceState(null, '', location.pathname); return newPassword(); }
   const { data: ok } = await sb.rpc('is_admin');
   if (ok !== true) { await sb.auth.signOut(); return login('This account is not allowed here.'); }
-  USER = session.user; shell(); route();
+  USER = session.user; shell(); route(); listenQuotes();
+}
+
+// ---------- website quote requests arrive live: a toast, a desktop alert, a sound and a count on Leads ----------
+export async function quoteBadge() {
+  const { count } = await sb.from('ba_quotes').select('id', { count: 'exact', head: true }).eq('status', 'new');
+  badge('quotes', count ?? 0);
+}
+function chime() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), t = a.currentTime;
+    [880, 1320].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t + i * .16); g.gain.exponentialRampToValueAtTime(0.18, t + i * .16 + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * .16 + .35); o.start(t + i * .16); o.stop(t + i * .16 + .4); });
+  } catch { /* no sound */ }
+}
+const BASE_TITLE = document.title;
+function listenQuotes() {
+  const seen = new Set();
+  sb.channel('ba-quotes').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ba_quotes' }, ({ new: r }) => {
+    if (!r || seen.has(r.id)) return; seen.add(r.id);
+    const who = r.business ? `${r.name}, ${r.business}` : r.name;
+    toast(`New quote request from ${who}`); chime(); quoteBadge();
+    if (document.hidden) document.title = `(New request) ${BASE_TITLE}`;
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification('New quote request', { body: `${who}\n${r.phone ?? ''}  ${r.email ?? ''}`.trim(), icon: 'assets/mark.svg', tag: `quote-${r.id}` });
+        n.onclick = () => { window.focus(); location.hash = '#/leads'; n.close(); };
+      }
+    } catch { /* alerts not available */ }
+    window.dispatchEvent(new CustomEvent('ba:quote', { detail: r }));
+  }).subscribe();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = BASE_TITLE; });
+  quoteBadge();
 }
 window.addEventListener('hashchange', () => USER && route());
 // ?signin-preview shows the sign-in screen without touching an existing session

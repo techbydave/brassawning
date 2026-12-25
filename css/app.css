@@ -241,3 +241,4 @@ input[type=color]#brand{width:44px;height:34px;padding:2px;border-radius:10px;bo
 @media(max-width:1000px){.sb{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 70vh auto;height:auto;margin:0}.sb-stage{grid-row:2}.sb-side{height:70vh}}
 
 .sb-find{width:min(240px,100%);min-height:44px;border-radius:14px}#cats i{font-style:normal;opacity:.55;font-size:.86em;margin-left:3px}.sb-cl{width:60px;height:42px;padding:3px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.rail a .badge.hot{background:#e5484d;box-shadow:0 0 0 3px rgba(229,72,77,.18)}.rail a .badge.hot:not([hidden])+.badge{margin-left:6px}
