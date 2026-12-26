@@ -242,3 +242,10 @@ input[type=color]#brand{width:44px;height:34px;padding:2px;border-radius:10px;bo
 
 .sb-find{width:min(240px,100%);min-height:44px;border-radius:14px}#cats i{font-style:normal;opacity:.55;font-size:.86em;margin-left:3px}.sb-cl{width:60px;height:42px;padding:3px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .rail a .badge.hot{background:#e5484d;box-shadow:0 0 0 3px rgba(229,72,77,.18)}.rail a .badge.hot:not([hidden])+.badge{margin-left:6px}
+
+/* Motion kit (js/micro.js) */
+:root{--mi-glow:rgba(42,58,104,.07);--mi-toast-bg:#0a1124;--mi-toast-ink:#eceef2;--mi-toast-btn:#eceef2}
+.card.navy{--mi-glow:rgba(255,255,255,.08)}
+.menu-btn .mi-burger{width:18px;height:14px}.menu-btn .mi-burger>i:nth-child(2){top:6px}.menu-btn .mi-burger>i:nth-child(3){top:12px}
+.menu-btn[aria-expanded=true] .mi-burger>i:nth-child(1){translate:0 6px}.menu-btn[aria-expanded=true] .mi-burger>i:nth-child(3){translate:0 -6px}
+.sb-row{cursor:grab}.sb-row.mi-dragging{background:#fff}

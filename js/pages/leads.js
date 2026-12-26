@@ -1,4 +1,4 @@
-import { quoteBadge, sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=40';
+import { quoteBadge, sb, api, esc, header, today, drawer, toast, busy, fmtDate, ago, ARROW, $, badge } from '../core.js?v=41';
 
 const STAGES = [['new', 'Not called'], ['called', 'Called'], ['callback', 'Call back'], ['interested', 'Interested'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['live', 'Live client'], ['lost', 'Not interested']];
 const stageName = (s) => (STAGES.find((x) => x[0] === s) ?? [s, s])[1];
@@ -20,7 +20,7 @@ export async function render(v, args) {
     `<div class="row" style="margin-bottom:16px"><div class="tabs" id="flt">${[['due', 'To call now'], ['all', 'All'], ...STAGES].map(([k, l]) => `<button data-k="${k}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
      <span class="spacer"></span><input class="in" id="q" placeholder="Search name, area, type" style="max-width:280px" value="${esc(q)}" aria-label="Search leads"></div>
      <div class="card scroll-x"><table class="t"><thead><tr><th>Business</th><th>Area</th><th>Rating</th><th>Phone</th><th>Stage</th><th>Next call</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty"><span class="spin"></span></td></tr></tbody></table></div>`;
-  $('#flt').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.k; document.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x === b)); load(); };
+  $('#flt').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.k; document.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x === b)); load(true); };
   let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value.trim(); load(); }, 250); };
   $('#add').onclick = () => edit({});
   loadReqs();
@@ -28,7 +28,7 @@ export async function render(v, args) {
   if (args?.[0]) { const { data } = await sb.from('wc_leads').select('*').eq('id', args[0]).maybeSingle(); if (data) open(data); }
 }
 
-async function load() {
+async function load(animate) {
   let qb = sb.from('wc_leads').select('*').limit(400);
   if (filter === 'due') qb = qb.not('stage', 'in', '(won,lost,live)').or(`follow_up.is.null,follow_up.lte.${today()}`);
   else if (filter !== 'all') qb = qb.eq('stage', filter);
@@ -37,12 +37,13 @@ async function load() {
   if (error) { $('#rows').innerHTML = `<tr><td colspan="6"><div class="note bad">${esc(error.message)}</div></td></tr>`; return; }
   if (filter === 'due') badge('leads', data.length);
   const rows = data ?? [];
-  $('#rows').innerHTML = rows.map((l, i) => `<tr class="clickable" data-i="${i}" tabindex="0">
+  const paint = () => { $('#rows').innerHTML = rows.map((l, i) => `<tr class="clickable" data-i="${i}" data-key="${esc(l.id)}" tabindex="0">
     <td><div style="font-weight:600">${esc(l.name)}</div><div class="small muted">${esc(l.business ?? '')}</div></td>
     <td>${esc(l.area ?? '')}</td><td>${l.rating ? `${esc(l.rating)} <span class="muted small">(${l.reviews ?? 0})</span>` : '<span class="muted">–</span>'}</td>
     <td>${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone.replace(/[^+\d]/g, ''))}" onclick="event.stopPropagation()">${esc(l.phone)}</a>` : '<span class="muted">–</span>'}</td>
     <td>${stageChip(l.stage)}</td><td>${l.follow_up ? (l.follow_up <= today() ? `<b>${esc(fmtDate(l.follow_up + 'T12:00'))}</b>` : esc(fmtDate(l.follow_up + 'T12:00'))) : '<span class="muted">now</span>'}</td></tr>`).join('') ||
-    `<tr><td colspan="6" class="empty">${filter === 'due' ? 'Nobody to call right now.' : 'No leads here.'}</td></tr>`;
+    `<tr><td colspan="6" class="empty">${filter === 'due' ? 'Nobody to call right now.' : 'No leads here.'}</td></tr>`; };
+  animate && window.MI ? window.MI.flip('#rows', paint) : paint();
   $('#rows').onclick = (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) open(rows[+tr.dataset.i]); };
   $('#rows').onkeydown = (e) => { if (e.key === 'Enter') e.target.closest('tr[data-i]')?.click(); };
 }
@@ -96,7 +97,13 @@ function edit(l) {
       const { error } = l.id ? await sb.from('wc_leads').update(row).eq('id', l.id) : await sb.from('wc_leads').insert({ ...row, priority: 'start' });
       if (error) return toast(error.message, true); toast('Saved.'); close(); load();
     };
-    const del = $('#del', d); if (del) del.onclick = async () => { if (!confirm(`Delete ${l.name}? This can't be undone.`)) return; const { error } = await sb.from('wc_leads').delete().eq('id', l.id); if (error) return toast(error.message, true); toast('Deleted.'); close(); load(); };
+    const del = $('#del', d); if (del) del.onclick = () => {
+      close();
+      const tr = [...document.querySelectorAll('#rows tr[data-key]')].find((r) => r.dataset.key === String(l.id));
+      const commit = async () => { const { error } = await sb.from('wc_leads').delete().eq('id', l.id); if (error) { toast(error.message, true); load(); } };
+      if (window.MI) window.MI.undo({ el: tr, label: `${l.name} deleted`, commit });
+      else if (confirm(`Delete ${l.name}? This can't be undone.`)) commit().then(() => { toast('Deleted.'); load(); });
+    };
   });
 }
 

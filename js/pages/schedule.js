@@ -1,4 +1,4 @@
-import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=40';
+import { api, esc, header, toast, fmtTime, setupNote, ARROW, $ } from '../core.js?v=41';
 
 let status = 'scheduled';
 export async function render(v) {
@@ -20,8 +20,11 @@ export async function render(v) {
     }).join('') || `<div class="card"><div class="empty">${status === 'scheduled' ? 'Nothing scheduled.' : 'Nothing here.'}</div></div>`;
     $('#posts').onclick = async (e) => {
       const b = e.target.closest('[data-cancel]'); if (!b) return;
+      const id = b.dataset.cancel, card = b.closest('.card');
+      const commit = async () => { try { await api('social', 'cancel', { id }); } catch (err) { toast(err.message, true); render(v); } };
+      if (window.MI) return window.MI.undo({ el: card, label: 'Post cancelled', commit });
       if (!confirm('Cancel this scheduled post? It will be removed from the queue.')) return;
-      try { await api('social', 'cancel', { id: b.dataset.cancel }); toast('Cancelled.'); render(v); } catch (err) { toast(err.message, true); }
+      await commit(); toast('Cancelled.'); render(v);
     };
   } catch (e) { const el = $('#posts'); if (el) el.outerHTML = setupNote(e); }
 }

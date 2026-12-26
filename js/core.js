@@ -130,21 +130,26 @@ function shell() {
   $("#signout").onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
 }
 export function header(title, sub = '', actions = '') {
-  return `<div class="top"><div><div class="row"><button class="menu-btn" aria-label="Menu" onclick="document.querySelector('.rail').classList.toggle('open')">☰</button><h1>${title}</h1></div>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="row">${actions}</div></div>`;
+  return `<div class="top"><div><div class="row"><button class="menu-btn" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.querySelector('.rail').classList.toggle('open'))"><span class="mi-burger" aria-hidden="true"><i></i><i></i><i></i></span></button><h1>${title}</h1></div>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="row">${actions}</div></div>`;
 }
 export function badge(route, n) { const b = document.querySelector(`[data-badge="${route}"]`); if (!b) return; n = Number(n) || 0; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
 
-let current = null;
+let current = null, lastRoute = null;
+const ORDER = () => NAV.filter(([x, , i]) => i).map(([x]) => x);
 async function route() {
   const r = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'overview';
   const known = NAV.some(([x, , i]) => i && x === r) ? r : 'overview';
+  const dir = lastRoute && lastRoute !== known ? (ORDER().indexOf(known) > ORDER().indexOf(lastRoute) ? 1 : -1) : 0;
+  lastRoute = known;
   $$('.rail a').forEach((a) => a.classList.toggle('on', a.dataset.r === known));
   $('.rail')?.classList.remove('open');
   const view = $('#view'); view.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   current?.leave?.();
   try {
-    const mod = await import(`./pages/${known}.js?v=42`);
-    current = mod; await mod.render(view, location.hash.split('/').slice(2));
+    const mod = await import(`./pages/${known}.js?v=43`);
+    current = mod; const done = mod.render(view, location.hash.split('/').slice(2));
+    if (dir) window.MI?.slide(view, dir);
+    await done;
   } catch (e) { console.error(e); view.innerHTML = header('Something went wrong') + setupNote(e); }
   view.focus({ preventScroll: true });
 }
@@ -274,6 +279,8 @@ async function start() {
   const { data: ok } = await sb.rpc('is_admin');
   if (ok !== true) { await sb.auth.signOut(); return login('This account is not allowed here.'); }
   USER = session.user; shell(); route(); listenQuotes();
+  // Motion: sliding tab pills, rolling numbers, a soft glow on cards, magnetic main buttons (js/micro.js)
+  window.MI?.init({ tabs: '.tabs', count: '.stat .v', spot: '.card', magnet: '.btn.lunar' });
 }
 
 // ---------- website quote requests arrive live: a toast, a desktop alert, a sound and a count on Leads ----------

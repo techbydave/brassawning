@@ -1,4 +1,4 @@
-import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=40';
+import { sb, api, esc, header, toast, busy, ago, setupNote, ARROW, $ } from '../core.js?v=41';
 
 const SUGGESTED = [
   ['Remotion (React videos)', 'remotion-dev/template-helloworld', 'npx remotion render HelloWorld "$OUT_DIR/video.mp4" --props="$SPEC_FILE"', 'Make videos with React components. Fork the template, build your own composition, then point this engine at your fork.'],
@@ -63,5 +63,10 @@ export async function render(v) {
 async function load() {
   const { data } = await sb.from('ba_engines').select('*').order('created_at');
   $('#list').innerHTML = (data ?? []).map((x) => `<div class="item"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.repo)} · <code>${esc(x.command.slice(0, 60))}</code></div></div>${x.command === 'builtin' ? '<span class="chip navy">built in</span>' : `<button class="btn danger sm" data-del="${x.id}">Remove</button>`}</div>`).join('');
-  $('#list').onclick = async (e) => { const b = e.target.closest('[data-del]'); if (!b || !confirm('Remove this engine?')) return; await sb.from('ba_engines').delete().eq('id', b.dataset.del); toast('Removed.'); load(); };
+  $('#list').onclick = async (e) => {
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const commit = async () => { await sb.from('ba_engines').delete().eq('id', b.dataset.del); load(); };
+    if (window.MI) return window.MI.undo({ el: b.closest('.item, .card, tr, li') || null, label: 'Engine removed', commit });
+    if (!confirm('Remove this engine?')) return; await commit(); toast('Removed.');
+  };
 }

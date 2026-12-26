@@ -1,4 +1,4 @@
-import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=40';
+import { sb, api, ai, parseJSON, esc, header, toast, busy, upload, uid, ago, drawer, ARROW, $, $$, trashBtn, armed, removeFolder } from '../core.js?v=41';
 import { render as renderPage, clean, cleanSection, themeOf, pictures, TYPES, LAYOUTS, MAX_SECTIONS, newId } from '../studio/page.js?v=5';
 import { TEMPLATES, CATEGORIES, inCategory } from '../studio/templates.js?v=5';
 import { THEMES, FONTS } from '../studio/themes.js?v=5';
@@ -208,10 +208,27 @@ function sectionPanel(el) {
   el.onclick = (e) => {
     const lay = e.target.closest('[data-l]'); if (lay) { const n = structuredClone(page), s = n.sections[+lay.parentNode.dataset.i]; s.layout = lay.dataset.l; if (['depth', 'float'].includes(s.layout) && !s.img && !isCut(s.art) && !s.arts?.some(isCut)) { s.art = 'cup'; delete s.arts; toast('Pick a cut-out picture for this one, like a PNG with no background.'); } if (move(true)) set(n, { jump: s.id }); return; }
     const r = e.target.closest('.sb-row'); if (!r) return; const i = +r.dataset.i, s = page.sections[i], a = e.target.closest('[data-a]')?.dataset.a, del = e.target.closest('[data-del]');
-    if (del) { if (page.sections.length < 2) return toast('A page needs at least one section.', true); if (armed(del) && move(true)) { const n = structuredClone(page); n.sections.splice(i, 1); set(n); } return; }
+    if (del) {
+      if (page.sections.length < 2) return toast('A page needs at least one section.', true);
+      if (!window.MI) { if (armed(del) && move(true)) { const n = structuredClone(page); n.sections.splice(i, 1); set(n); } return; }
+      if (move(true)) { const before = structuredClone(page), n = structuredClone(page); n.sections.splice(i, 1); set(n); window.MI.undo({ label: `${TYPES[s.type]} removed`, onUndo: () => set(before, { jump: s.id }) }); }
+      return;
+    }
     if (a === 'go') { sel = s.id; show(sel); side(); }
     if ((a === 'up' || a === 'down') && move(true)) { const n = structuredClone(page), j = i + (a === 'up' ? -1 : 1); [n.sections[i], n.sections[j]] = [n.sections[j], n.sections[i]]; sel = s.id; set(n, { jump: s.id }); }
   };
+  // Drag a section up or down the list to move it on the page. The first section stays the hero.
+  window.MI?.sortable(el, {
+    items: '.sb-row',
+    onEnd: (item) => {
+      const order = [...el.querySelectorAll('.sb-row')].map((r) => +r.dataset.i);
+      if (order.every((x, k) => x === k)) return;
+      if (!move(true)) return sectionPanel(el);
+      const n = structuredClone(page); n.sections = order.map((x) => structuredClone(page.sections[x]));
+      if (page.sections[0]?.type === 'hero' && n.sections[0].type !== 'hero') { toast('The hero stays at the top.', true); return sectionPanel(el); }
+      sel = page.sections[+item.dataset.i].id; set(n, { jump: sel });
+    },
+  });
   $('#add').onchange = (e) => {
     const k = e.target.value; if (!k || !move(true)) return;
     if (page.sections.length >= MAX_SECTIONS) return toast('That is the most sections a page can hold.', true);
