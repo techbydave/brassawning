@@ -15,6 +15,83 @@ async function openFile(btn) {
   finally { busy(btn, false); }
 }
 
+// ---------- attachments ----------
+// Files from the computer go up as base64; links (like a client's menu on their site) are fetched by Resend itself.
+const MAX_FILES = 10, MAX_BYTES = 15 * 1024 * 1024;
+const QUICK = [
+  { label: 'Afro Continental menu booklet', filename: 'afro-continental-menu-booklet.pdf', path: 'https://afrocontinental.online/downloads/afro-continental-booklet-menu.pdf' },
+  { label: 'Afro Continental business cards', filename: 'afro-continental-business-cards.pdf', path: 'https://afrocontinental.online/downloads/afro-continental-business-cards.pdf' },
+];
+const ATT_CSS = `.attbox{border:1.5px dashed var(--s300,#cfd3dc);border-radius:14px;padding:12px;display:grid;gap:10px;transition:background .15s,border-color .15s}
+.attbox.over{background:var(--s100,#f1f3f7);border-color:var(--n600,#4a5470)}
+.attbox .attlist{display:flex;flex-wrap:wrap;gap:8px}.attbox .attlist:empty{display:none}
+.attbox .afile{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 6px 6px 10px;border-radius:10px;background:var(--s200,#e8ebf1);font-size:13px}
+.attbox .afile b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}.attbox .afile .muted{font-size:12px}
+.attbox .afile button{border:0;background:transparent;cursor:pointer;width:24px;height:24px;border-radius:7px;font-size:16px;line-height:1;color:inherit}.attbox .afile button:hover,.attbox .afile button:focus-visible{background:rgba(0,0,0,.08)}
+.attbox .arow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.attbox .ahint{font-size:12px}
+.attbox .alink{display:flex;gap:8px}.attbox .alink[hidden]{display:none}.attbox .alink .in{flex:1;min-width:0}`;
+function attCss() { if (!document.getElementById('att-css')) { const st = document.createElement('style'); st.id = 'att-css'; st.textContent = ATT_CSS; document.head.appendChild(st); } }
+const b64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error(`Couldn't read ${file.name}.`)); r.readAsDataURL(file); });
+const attHtml = (id) => `<div class="field"><label>Attachments <span class="muted small">(optional)</span></label>
+  <div class="attbox" id="${id}"><div class="attlist"></div>
+    <div class="arow"><button type="button" class="btn ghost sm" data-att-pick>${CLIP}<span>Add files</span></button>
+      <select class="in" data-att-quick style="width:auto;max-width:100%" aria-label="Attach a client file"><option value="">Attach a client file…</option>${QUICK.map((q, i) => `<option value="${i}">${esc(q.label)}</option>`).join('')}</select>
+      <button type="button" class="btn ghost sm" data-att-linkbtn>Add a link</button>
+      <input type="file" multiple hidden data-att-input></div>
+    <div class="alink" hidden data-att-linkrow><input class="in" type="url" placeholder="https://… link to a PDF or file" data-att-link><button type="button" class="btn ghost sm" data-att-linkadd>Attach</button></div>
+    <span class="muted ahint">Drop files here too. Up to ${MAX_FILES} files, 15 MB together.</span></div></div>`;
+// Wires one attachment box; returns a getter for the files and a reset.
+function attach(box) {
+  attCss();
+  let items = [];
+  const list = box.querySelector('.attlist'), input = box.querySelector('[data-att-input]');
+  const draw = () => {
+    list.innerHTML = items.map((it, i) => `<span class="afile">${CLIP}<b title="${esc(it.filename)}">${esc(it.filename)}</b><span class="muted">${it.file ? size(it.file.size) : 'link'}</span><button type="button" data-att-rm="${i}" aria-label="Remove ${esc(it.filename)}">×</button></span>`).join('');
+  };
+  const add = (files) => {
+    for (const f of files) {
+      if (items.length >= MAX_FILES) { toast(`${MAX_FILES} files at most.`, true); break; }
+      const total = items.reduce((n, it) => n + (it.file?.size || 0), 0) + f.size;
+      if (total > MAX_BYTES) { toast(`${f.name} would go over 15 MB. Send a link for big files instead.`, true); continue; }
+      if (!f.size) { toast(`${f.name} is empty.`, true); continue; }
+      items.push({ filename: f.name, file: f });
+    }
+    draw();
+  };
+  box.querySelector('[data-att-pick]').onclick = () => input.click();
+  input.onchange = () => { add([...input.files]); input.value = ''; };
+  box.querySelector('[data-att-quick]').onchange = (e) => {
+    const q = QUICK[+e.target.value]; e.target.value = '';
+    if (q && !items.some((it) => it.path === q.path)) { if (items.length >= MAX_FILES) return toast(`${MAX_FILES} files at most.`, true); items.push({ filename: q.filename, path: q.path }); draw(); }
+  };
+  const linkRow = box.querySelector('[data-att-linkrow]'), link = box.querySelector('[data-att-link]');
+  box.querySelector('[data-att-linkbtn]').onclick = () => { linkRow.hidden = !linkRow.hidden; if (!linkRow.hidden) link.focus(); };
+  const addLink = () => {
+    let u; try { u = new URL(link.value.trim()); } catch { return toast('Paste a full link that starts with https://', true); }
+    if (u.protocol !== 'https:') return toast('The link needs to start with https://', true);
+    if (items.length >= MAX_FILES) return toast(`${MAX_FILES} files at most.`, true);
+    const name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || 'file') || 'file';
+    items.push({ filename: /\.[a-z0-9]{2,5}$/i.test(name) ? name : name + '.pdf', path: u.toString() }); link.value = ''; linkRow.hidden = true; draw();
+  };
+  box.querySelector('[data-att-linkadd]').onclick = addLink;
+  link.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } };
+  list.onclick = (e) => { const b = e.target.closest('[data-att-rm]'); if (b) { items.splice(+b.dataset.attRm, 1); draw(); } };
+  box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); };
+  box.ondragleave = () => box.classList.remove('over');
+  box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); add([...(e.dataTransfer?.files ?? [])]); };
+  return {
+    count: () => items.length,
+    async get() { return Promise.all(items.map(async (it) => it.path ? { filename: it.filename, path: it.path } : { filename: it.filename, content: await b64(it.file), content_type: it.file.type || 'application/octet-stream' })); },
+    clear() { items = []; draw(); },
+  };
+}
+// Mail with files goes through the ba-send function; plain mail keeps using the main "ba" function.
+async function sendWithFiles(body) {
+  const { data, error } = await sb.functions.invoke('ba-send', { body });
+  if (error || !data?.ok) { let m = data?.error; try { m = m || (await error?.context?.json?.())?.error; } catch { /* keep default */ } throw new Error(m || "Couldn't send that email."); }
+  return data;
+}
+
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 // This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).
 const mine = (list) => (list ?? []).filter((i) => /@brassawning\.com$/i.test(i.email_address ?? i.emailAddress ?? ''));
@@ -69,15 +146,20 @@ async function open(t) {
       const last = emails[emails.length - 1];
       $('#msgs', d).innerHTML = emails.map((e) => `<div class="card" style="margin-bottom:12px;padding:16px"><div class="row small"><b>${esc(addr(e.from))}</b><span class="spacer"></span><span class="muted">${fmtTime(e.created_at ?? e.received_at)}</span></div>
         <div class="small muted" style="margin:2px 0 10px">To ${esc(addr(e.to))}</div>${frameFor(e.html, e.text)}${(e.attachments ?? []).length ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">${files(e)}</div>` : ''}</div>`).join('') + `
-        <div class="card" style="padding:16px"><div class="field"><label for="rp">Reply</label><textarea class="in" id="rp" placeholder="Write your reply…"></textarea></div>
+        <div class="card" style="padding:16px"><div class="field"><label for="rp">Reply</label><textarea class="in" id="rp" placeholder="Write your reply…"></textarea></div>${attHtml('rp-att')}
         <div class="row" style="margin-top:10px"><button class="btn" id="send">Send reply ${ARROW}</button><button class="btn ghost sm" id="aidraft">Draft with AI</button>
         <span class="spacer"></span><button class="btn ghost sm" data-move="archive">Archive</button><button class="btn danger sm" data-move="trash">Delete</button></div></div>`;
       d.querySelectorAll('.att').forEach((b) => b.onclick = () => openFile(b));
+      const ratt = attach($('#rp-att', d));
       d.querySelectorAll('iframe.mailbody').forEach((f) => f.addEventListener('load', () => { try { f.style.height = Math.min(900, f.contentDocument.body.scrollHeight + 30) + 'px'; } catch { f.style.height = '420px'; } }));
       $('#send', d).onclick = async (ev) => {
         const text = $('#rp', d).value; if (!text.trim()) return toast('Write a reply first.', true);
         busy(ev.target.closest('button'), true, 'Sending');
-        try { await api('mail', 'reply', { inbox: S.inbox, thread: t.id, email: last.id, text, idem: 'r-' + uid() }); toast('Reply sent.'); close(); load(); }
+        try {
+          if (ratt.count()) { const r = await sendWithFiles({ op: 'reply', inbox: S.inbox, thread: t.id, email: last.id, text, attachments: await ratt.get(), idem: 'r-' + uid() }); toast(`Reply sent with ${r.files} file${r.files === 1 ? '' : 's'}.`); }
+          else { await api('mail', 'reply', { inbox: S.inbox, thread: t.id, email: last.id, text, idem: 'r-' + uid() }); toast('Reply sent.'); }
+          close(); load();
+        }
         catch (e) { busy(ev.target.closest('button'), false); toast(e.message, true); }
       };
       $('#aidraft', d).onclick = async (ev) => {
@@ -101,7 +183,10 @@ export async function compose(pre = {}) {
       <div class="field"><label for="to">To</label><input class="in" id="to" value="${esc(pre.to ?? '')}" placeholder="name@business.com"></div>
       <div class="field"><label for="su">Subject</label><input class="in" id="su" value="${esc(pre.subject ?? '')}"></div>
       <div class="field"><label for="tx">Message</label><textarea class="in" id="tx" style="min-height:220px">${esc(pre.text ?? '')}</textarea></div>
+      ${attHtml('tx-att')}
       <div class="row"><button class="btn" id="go">Send ${ARROW}</button><button class="btn ghost sm" id="aiw">Write with AI</button></div></div>`, (d, close) => {
+    const att = attach($('#tx-att', d));
+    for (const q of pre.attach ?? []) { const i = QUICK.findIndex((x) => x.path === q); if (i >= 0) { const sel = d.querySelector('[data-att-quick]'); sel.value = String(i); sel.dispatchEvent(new Event('change')); } }
     $('#aiw', d).onclick = async (ev) => {
       const ask = $('#tx', d).value.trim() || $('#su', d).value.trim(); if (!ask) return toast('Write a few words about what the email should say.', true);
       busy(ev.target.closest('button'), true);
@@ -111,7 +196,12 @@ export async function compose(pre = {}) {
     };
     $('#go', d).onclick = async (ev) => {
       busy(ev.target.closest('button'), true, 'Sending');
-      try { await api('mail', 'send', { inbox: $('#from', d).value, to: $('#to', d).value, subject: $('#su', d).value, text: $('#tx', d).value, idem: 's-' + uid() }); toast('Email sent.'); close(); }
+      try {
+        const msg = { inbox: $('#from', d).value, to: $('#to', d).value, subject: $('#su', d).value, text: $('#tx', d).value, idem: 's-' + uid() };
+        if (att.count()) { const r = await sendWithFiles({ op: 'send', ...msg, attachments: await att.get() }); toast(`Email sent with ${r.files} file${r.files === 1 ? '' : 's'}.`); }
+        else { await api('mail', 'send', msg); toast('Email sent.'); }
+        close();
+      }
       catch (e) { busy(ev.target.closest('button'), false); toast(e.message, true); }
     };
   });
