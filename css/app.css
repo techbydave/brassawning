@@ -249,3 +249,4 @@ input[type=color]#brand{width:44px;height:34px;padding:2px;border-radius:10px;bo
 .menu-btn .mi-burger{width:18px;height:14px}.menu-btn .mi-burger>i:nth-child(2){top:6px}.menu-btn .mi-burger>i:nth-child(3){top:12px}
 .menu-btn[aria-expanded=true] .mi-burger>i:nth-child(1){translate:0 6px}.menu-btn[aria-expanded=true] .mi-burger>i:nth-child(3){translate:0 -6px}
 .sb-row{cursor:grab}.sb-row.mi-dragging{background:#fff}
+.att{gap:7px;max-width:100%}.att span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.att svg{width:15px;height:15px}

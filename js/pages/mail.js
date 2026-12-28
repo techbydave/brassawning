@@ -1,4 +1,19 @@
-import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge } from '../core.js?v=41';
+import { api, esc, header, ago, fmtTime, toast, busy, drawer, uid, setupNote, ARROW, $, badge, sb } from '../core.js?v=41';
+
+const CLIP = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>';
+const size = (n) => !n ? '' : n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const files = (e) => (e.attachments ?? []).filter((a) => a?.id).map((a) => `<button type="button" class="btn ghost sm att" data-email="${esc(e.id)}" data-att="${esc(a.id)}" title="Open ${esc(a.filename)}">${CLIP}<span>${esc(a.filename || 'Attachment')}</span><span class="muted">${size(a.size)}</span></button>`).join('');
+// Asks the ba-files function for a short-lived Resend link, then opens it. The tab opens first so pop-up blockers allow it.
+async function openFile(btn) {
+  const w = window.open('', '_blank');
+  busy(btn, true, 'Opening');
+  try {
+    const { data, error } = await sb.functions.invoke('ba-files', { body: { email: btn.dataset.email, id: btn.dataset.att } });
+    if (error || !data?.url) { let m = data?.error; try { m = m || (await error?.context?.json?.())?.error; } catch { /* keep default */ } throw new Error(m || "Couldn't get that file."); }
+    if (w) w.location = data.url; else location.assign(data.url);
+  } catch (err) { w?.close(); toast(err.message, true); }
+  finally { busy(btn, false); }
+}
 
 let S = { inboxes: [], inbox: null, folder: 'inbox', threads: [] };
 // This dashboard only shows the studio's own addresses (other brands' inboxes stay in their own dashboards).
@@ -35,7 +50,7 @@ async function load() {
       <span style="width:9px;height:9px;border-radius:50%;flex:none;background:${t.read === false ? 'var(--n600)' : 'transparent'}"></span>
       <div class="grow"><div class="t" style="${t.read === false ? '' : 'font-weight:500'}">${esc(t.subject || '(no subject)')}</div>
       <div class="s">${esc(S.folder === 'sent' ? 'To ' + addr(t.to) : addr(t.from))}${t.email_count > 1 ? ` · ${t.email_count} emails` : ''}</div></div>
-      <span class="small muted">${ago(t.received_at ?? t.created_at)}</span></div>`).join('') || '<div class="empty">Nothing here.</div>';
+      ${t.has_attachment ? `<span class="muted" title="Has attachments" style="display:inline-flex">${CLIP}</span>` : ''}<span class="small muted">${ago(t.received_at ?? t.created_at)}</span></div>`).join('') || '<div class="empty">Nothing here.</div>';
     box.onclick = (e) => { const it = e.target.closest('.item'); if (it) open(S.threads[+it.dataset.i]); };
     box.onkeydown = (e) => { if (e.key === 'Enter') e.target.closest('.item')?.click(); };
   } catch (e) { box.innerHTML = setupNote(e); }
@@ -53,10 +68,11 @@ async function open(t) {
       if (t.read === false) { api('mail', 'update', { inbox: S.inbox, thread: t.id, read: true }).then(() => { t.read = true; load(); }).catch(() => {}); }
       const last = emails[emails.length - 1];
       $('#msgs', d).innerHTML = emails.map((e) => `<div class="card" style="margin-bottom:12px;padding:16px"><div class="row small"><b>${esc(addr(e.from))}</b><span class="spacer"></span><span class="muted">${fmtTime(e.created_at ?? e.received_at)}</span></div>
-        <div class="small muted" style="margin:2px 0 10px">To ${esc(addr(e.to))}</div>${frameFor(e.html, e.text)}</div>`).join('') + `
+        <div class="small muted" style="margin:2px 0 10px">To ${esc(addr(e.to))}</div>${frameFor(e.html, e.text)}${(e.attachments ?? []).length ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">${files(e)}</div>` : ''}</div>`).join('') + `
         <div class="card" style="padding:16px"><div class="field"><label for="rp">Reply</label><textarea class="in" id="rp" placeholder="Write your reply…"></textarea></div>
         <div class="row" style="margin-top:10px"><button class="btn" id="send">Send reply ${ARROW}</button><button class="btn ghost sm" id="aidraft">Draft with AI</button>
         <span class="spacer"></span><button class="btn ghost sm" data-move="archive">Archive</button><button class="btn danger sm" data-move="trash">Delete</button></div></div>`;
+      d.querySelectorAll('.att').forEach((b) => b.onclick = () => openFile(b));
       d.querySelectorAll('iframe.mailbody').forEach((f) => f.addEventListener('load', () => { try { f.style.height = Math.min(900, f.contentDocument.body.scrollHeight + 30) + 'px'; } catch { f.style.height = '420px'; } }));
       $('#send', d).onclick = async (ev) => {
         const text = $('#rp', d).value; if (!text.trim()) return toast('Write a reply first.', true);
